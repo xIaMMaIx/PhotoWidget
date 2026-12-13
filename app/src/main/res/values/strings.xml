@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Photo Widget</string>
+    <string name="share_label">เพิ่มเข้าวิดเจ็ตรูป</string>
+    <string name="widget_empty">แตะเพื่อเลือกรูป</string>
+    <string name="widget_photo">รูปภาพ</string>
+</resources>

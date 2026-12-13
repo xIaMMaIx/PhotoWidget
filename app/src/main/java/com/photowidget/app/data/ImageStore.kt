@@ -1,0 +1,74 @@
+package com.photowidget.app.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
+import java.io.File
+import java.util.UUID
+
+/** เก็บสำเนารูปแบบย่อไว้ในพื้นที่ของแอป รูปจึงยังอยู่แม้ต้นฉบับถูกลบ */
+class ImageStore(private val context: Context) {
+    private val dir = File(context.filesDir, "photos")
+
+    fun file(name: String) = File(dir, name)
+
+    /** คืนชื่อไฟล์ที่เก็บ หรือ null ถ้าอ่านรูปไม่ได้ */
+    fun import(uri: Uri): String? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize(maxOf(bounds.outWidth, bounds.outHeight), STORE_PX)
+        }
+        val decoded = open(uri).use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+
+        val exif = open(uri).use { ExifInterface(it) }
+        val scale = minOf(1f, STORE_PX.toFloat() / maxOf(decoded.width, decoded.height))
+        val matrix = Matrix().apply {
+            postScale(scale, scale)
+            if (exif.isFlipped) postScale(-1f, 1f)
+            postRotate(exif.rotationDegrees.toFloat())
+        }
+        val bitmap = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+
+        dir.mkdirs()
+        val name = "${UUID.randomUUID()}.jpg"
+        file(name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        name
+    }.getOrNull()
+
+    fun load(name: String, maxPx: Int): Bitmap? {
+        val path = file(name).path
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize(maxOf(bounds.outWidth, bounds.outHeight), maxPx)
+        }
+        return BitmapFactory.decodeFile(path, options)
+    }
+
+    fun delete(names: Iterable<String>) = names.forEach { file(it).delete() }
+
+    /** ลบไฟล์ค้างที่ไม่มีวิดเจ็ตไหนใช้แล้ว (เก่ากว่า 1 วัน กันลบของที่กำลังตั้งค่าอยู่) */
+    fun deleteOrphans(referenced: Set<String>) {
+        val limit = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        dir.listFiles()
+            ?.filter { it.name !in referenced && it.lastModified() < limit }
+            ?.forEach { it.delete() }
+    }
+
+    private fun open(uri: Uri) =
+        context.contentResolver.openInputStream(uri) ?: error("cannot open $uri")
+
+    private fun sampleSize(longEdge: Int, target: Int): Int {
+        var sample = 1
+        while (longEdge / (sample * 2) >= target) sample *= 2
+        return sample
+    }
+
+    private companion object {
+        const val STORE_PX = 1600
+    }
+}

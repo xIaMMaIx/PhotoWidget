@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="840" viewBox="0 0 1600 840"><rect width="1600" height="840" fill="#f7f7f4"/><text x="60" y="78" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="40" font-weight="700" fill="#161616">Logo concepts</text><text x="60" y="116" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="20" fill="#6b6b6b">Concepts for review — pick a direction (or tell me what you like in each).</text><rect x="60" y="150" width="474.667" height="630" rx="18" fill="#fff" stroke="#e4e4e0" stroke-width="1"/><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="90" y="190" width="414.667" height="300" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M80 64H176A16 16 0 0 1 192 80V176A16 16 0 0 1 176 192H80A16 16 0 0 1 64 176V80A16 16 0 0 1 80 64ZM156 84a18 18 0 1 0 .01 0Z"/>
+  <path fill="#FFFFFF" d="M52 64V192H48A16 16 0 0 1 32 176V80A16 16 0 0 1 48 64ZM204 64H208A16 16 0 0 1 224 80V176A16 16 0 0 1 208 192H204ZM64 52V48A16 16 0 0 1 80 32H176A16 16 0 0 1 192 48V52ZM64 204H192V208A16 16 0 0 1 176 224H80A16 16 0 0 1 64 208Z"/>
+</g></svg>
+</g><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="90" y="516" width="64" height="64" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M80 64H176A16 16 0 0 1 192 80V176A16 16 0 0 1 176 192H80A16 16 0 0 1 64 176V80A16 16 0 0 1 80 64ZM156 84a18 18 0 1 0 .01 0Z"/>
+  <path fill="#FFFFFF" d="M52 64V192H48A16 16 0 0 1 32 176V80A16 16 0 0 1 48 64ZM204 64H208A16 16 0 0 1 224 80V176A16 16 0 0 1 208 192H204ZM64 52V48A16 16 0 0 1 80 32H176A16 16 0 0 1 192 48V52ZM64 204H192V208A16 16 0 0 1 176 224H80A16 16 0 0 1 64 208Z"/>
+</g></svg>
+</g><text x="122" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">64px</text><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="180" y="548" width="32" height="32" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M80 64H176A16 16 0 0 1 192 80V176A16 16 0 0 1 176 192H80A16 16 0 0 1 64 176V80A16 16 0 0 1 80 64ZM156 84a18 18 0 1 0 .01 0Z"/>
+  <path fill="#FFFFFF" d="M52 64V192H48A16 16 0 0 1 32 176V80A16 16 0 0 1 48 64ZM204 64H208A16 16 0 0 1 224 80V176A16 16 0 0 1 208 192H204ZM64 52V48A16 16 0 0 1 80 32H176A16 16 0 0 1 192 48V52ZM64 204H192V208A16 16 0 0 1 176 224H80A16 16 0 0 1 64 208Z"/>
+</g></svg>
+</g><text x="196" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">32px</text><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="238" y="564" width="16" height="16" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M80 64H176A16 16 0 0 1 192 80V176A16 16 0 0 1 176 192H80A16 16 0 0 1 64 176V80A16 16 0 0 1 80 64ZM156 84a18 18 0 1 0 .01 0Z"/>
+  <path fill="#FFFFFF" d="M52 64V192H48A16 16 0 0 1 32 176V80A16 16 0 0 1 48 64ZM204 64H208A16 16 0 0 1 224 80V176A16 16 0 0 1 208 192H204ZM64 52V48A16 16 0 0 1 80 32H176A16 16 0 0 1 192 48V52ZM64 204H192V208A16 16 0 0 1 176 224H80A16 16 0 0 1 64 208Z"/>
+</g></svg>
+</g><text x="246" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">16px</text><text x="90.0" y="636" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#161616">A · สามสัดส่วน</text><text x="90.0" y="670" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">กรอบแนวนอนทับแนวตั้ง ตรงกลางคือจัตุรัส</text><rect x="562.667" y="150" width="474.667" height="630" rx="18" fill="#fff" stroke="#161616" stroke-width="2"/><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="592.667" y="190" width="414.667" height="300" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M60 28H156A32 32 0 0 1 188 60V156A32 32 0 0 1 156 188H60A32 32 0 0 1 28 156V60A32 32 0 0 1 60 28ZM82 60a22 22 0 1 0 .01 0Z"/>
+  <path fill="#FFFFFF" d="M204 116a12 12 0 0 1 24 0V156A72 72 0 0 1 156 228H116a12 12 0 0 1 0-24H156A48 48 0 0 0 204 156Z"/>
+</g></svg>
+</g><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="592.667" y="516" width="64" height="64" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M60 28H156A32 32 0 0 1 188 60V156A32 32 0 0 1 156 188H60A32 32 0 0 1 28 156V60A32 32 0 0 1 60 28ZM82 60a22 22 0 1 0 .01 0Z"/>
+  <path fill="#FFFFFF" d="M204 116a12 12 0 0 1 24 0V156A72 72 0 0 1 156 228H116a12 12 0 0 1 0-24H156A48 48 0 0 0 204 156Z"/>
+</g></svg>
+</g><text x="624.667" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">64px</text><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="682.667" y="548" width="32" height="32" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M60 28H156A32 32 0 0 1 188 60V156A32 32 0 0 1 156 188H60A32 32 0 0 1 28 156V60A32 32 0 0 1 60 28ZM82 60a22 22 0 1 0 .01 0Z"/>
+  <path fill="#FFFFFF" d="M204 116a12 12 0 0 1 24 0V156A72 72 0 0 1 156 228H116a12 12 0 0 1 0-24H156A48 48 0 0 0 204 156Z"/>
+</g></svg>
+</g><text x="698.667" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">32px</text><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="740.667" y="564" width="16" height="16" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M60 28H156A32 32 0 0 1 188 60V156A32 32 0 0 1 156 188H60A32 32 0 0 1 28 156V60A32 32 0 0 1 60 28ZM82 60a22 22 0 1 0 .01 0Z"/>
+  <path fill="#FFFFFF" d="M204 116a12 12 0 0 1 24 0V156A72 72 0 0 1 156 228H116a12 12 0 0 1 0-24H156A48 48 0 0 0 204 156Z"/>
+</g></svg>
+</g><text x="748.667" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">16px</text><text x="592.6666666666667" y="636" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#161616">B · มุมยืดได้</text><text x="592.6666666666667" y="664" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#161616" letter-spacing="1.5">RECOMMENDED</text><text x="592.6666666666667" y="698" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">รูปหนึ่งใบกับมุมสำหรับลากปรับขนาด</text><rect x="1065.33" y="150" width="474.667" height="630" rx="18" fill="#fff" stroke="#e4e4e0" stroke-width="1"/><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="1095.33" y="190" width="414.667" height="300" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M48 28H136A20 20 0 0 1 156 48V136A20 20 0 0 1 136 156H48A20 20 0 0 1 28 136V48A20 20 0 0 1 48 28ZM112 52a20 20 0 1 0 .01 0Z"/>
+  <g fill="#FFFFFF">
+    <rect x="172" y="28" width="56" height="56" rx="16"/><rect x="172" y="100" width="56" height="56" rx="16"/>
+    <rect x="28" y="172" width="56" height="56" rx="16"/><rect x="100" y="172" width="56" height="56" rx="16"/>
+    <rect x="172" y="172" width="56" height="56" rx="16"/>
+  </g>
+</g></svg>
+</g><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="1095.33" y="516" width="64" height="64" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M48 28H136A20 20 0 0 1 156 48V136A20 20 0 0 1 136 156H48A20 20 0 0 1 28 136V48A20 20 0 0 1 48 28ZM112 52a20 20 0 1 0 .01 0Z"/>
+  <g fill="#FFFFFF">
+    <rect x="172" y="28" width="56" height="56" rx="16"/><rect x="172" y="100" width="56" height="56" rx="16"/>
+    <rect x="28" y="172" width="56" height="56" rx="16"/><rect x="100" y="172" width="56" height="56" rx="16"/>
+    <rect x="172" y="172" width="56" height="56" rx="16"/>
+  </g>
+</g></svg>
+</g><text x="1127.33" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">64px</text><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="1185.33" y="548" width="32" height="32" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M48 28H136A20 20 0 0 1 156 48V136A20 20 0 0 1 136 156H48A20 20 0 0 1 28 136V48A20 20 0 0 1 48 28ZM112 52a20 20 0 1 0 .01 0Z"/>
+  <g fill="#FFFFFF">
+    <rect x="172" y="28" width="56" height="56" rx="16"/><rect x="172" y="100" width="56" height="56" rx="16"/>
+    <rect x="28" y="172" width="56" height="56" rx="16"/><rect x="100" y="172" width="56" height="56" rx="16"/>
+    <rect x="172" y="172" width="56" height="56" rx="16"/>
+  </g>
+</g></svg>
+</g><text x="1201.33" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">32px</text><g><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="1243.33" y="564" width="16" height="16" preserveAspectRatio="xMidYMid meet"><rect width="256" height="256" rx="60" fill="#2E3440"/><g transform="translate(128 128) scale(0.7) translate(-128 -128)">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M48 28H136A20 20 0 0 1 156 48V136A20 20 0 0 1 136 156H48A20 20 0 0 1 28 136V48A20 20 0 0 1 48 28ZM112 52a20 20 0 1 0 .01 0Z"/>
+  <g fill="#FFFFFF">
+    <rect x="172" y="28" width="56" height="56" rx="16"/><rect x="172" y="100" width="56" height="56" rx="16"/>
+    <rect x="28" y="172" width="56" height="56" rx="16"/><rect x="100" y="172" width="56" height="56" rx="16"/>
+    <rect x="172" y="172" width="56" height="56" rx="16"/>
+  </g>
+</g></svg>
+</g><text x="1251.33" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">16px</text><text x="1095.3333333333335" y="636" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#161616">C · รูปบนหน้าจอ</text><text x="1095.3333333333335" y="670" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">รูปใบใหญ่เข้าไปอยู่ในกริดแอป</text></svg>

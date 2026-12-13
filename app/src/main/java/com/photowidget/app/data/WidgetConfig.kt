@@ -1,0 +1,122 @@
+package com.photowidget.app.data
+
+import android.content.Context
+import android.graphics.Color
+import org.json.JSONArray
+import org.json.JSONObject
+
+const val MAX_PHOTOS = 15
+
+enum class TapAction { NEXT, EDIT }
+
+/** อัตราส่วนของรูป null = เต็มกรอบวิดเจ็ตตามขนาดจริง */
+enum class Aspect(val ratio: Float?, val label: String) {
+    FILL(null, "เต็มกรอบ"),
+    SQUARE(1f, "1:1"),
+    LANDSCAPE(3f / 2f, "3:2"),
+    PORTRAIT(2f / 3f, "2:3"),
+}
+
+/** action เฉพาะรูป */
+enum class ActionType(val label: String) { APP("เปิดแอป"), LINK("ลิงก์"), DIAL("โทร"), SMS("ข้อความ") }
+
+/** [value] คือ package, ลิงก์ หรือเบอร์ ส่วน [label] คือชื่อที่ใช้แสดง */
+data class PhotoAction(val type: ActionType, val value: String = "", val label: String = "")
+
+data class Photo(
+    val file: String,
+    val focusX: Float = 0.5f,
+    val focusY: Float = 0.5f,
+    val zoom: Float = 1f,
+    /** null = ใช้ค่า tapAction ของวิดเจ็ต */
+    val action: PhotoAction? = null,
+)
+
+data class WidgetConfig(
+    val photos: List<Photo> = emptyList(),
+    /** 0 = ไม่สลับเอง */
+    val intervalSec: Int = 15,
+    val cornerDp: Int = 16,
+    val borderDp: Int = 0,
+    val borderColor: Int = Color.WHITE,
+    val tapAction: TapAction = TapAction.NEXT,
+    val aspect: Aspect = Aspect.FILL,
+    val shuffle: Boolean = false,
+) {
+    fun toJson(): String = JSONObject()
+        .put("intervalSec", intervalSec)
+        .put("cornerDp", cornerDp)
+        .put("borderDp", borderDp)
+        .put("borderColor", borderColor)
+        .put("tapAction", tapAction.name)
+        .put("aspect", aspect.name)
+        .put("shuffle", shuffle)
+        .put("photos", JSONArray(photos.map {
+            JSONObject()
+                .put("file", it.file)
+                .put("focusX", it.focusX.toDouble())
+                .put("focusY", it.focusY.toDouble())
+                .put("zoom", it.zoom.toDouble())
+                .put("action", it.action?.let { a ->
+                    JSONObject().put("type", a.type.name).put("value", a.value).put("label", a.label)
+                })
+        }))
+        .toString()
+
+    companion object {
+        fun fromJson(text: String): WidgetConfig {
+            val json = JSONObject(text)
+            val photos = json.getJSONArray("photos")
+            return WidgetConfig(
+                photos = List(photos.length()) { i ->
+                    val p = photos.getJSONObject(i)
+                    Photo(
+                        p.getString("file"),
+                        p.getDouble("focusX").toFloat(),
+                        p.getDouble("focusY").toFloat(),
+                        p.getDouble("zoom").toFloat(),
+                        p.optJSONObject("action")?.let { a ->
+                            PhotoAction(
+                                ActionType.valueOf(a.getString("type")),
+                                a.getString("value"),
+                                a.getString("label"),
+                            )
+                        },
+                    )
+                },
+                intervalSec = json.getInt("intervalSec"),
+                cornerDp = json.getInt("cornerDp"),
+                borderDp = json.getInt("borderDp"),
+                borderColor = json.getInt("borderColor"),
+                tapAction = TapAction.valueOf(json.getString("tapAction")),
+                // ค่าจากเวอร์ชันก่อนใช้ "fill" (false = ล็อกจัตุรัสสำหรับวิดเจ็ตที่ยังอยู่)
+                aspect = Aspect.entries.firstOrNull { it.name == json.optString("aspect") }
+                    ?: if (json.optBoolean("fill", true)) Aspect.FILL else Aspect.SQUARE,
+                shuffle = json.optBoolean("shuffle", false),
+            )
+        }
+    }
+}
+
+class WidgetStore(context: Context) {
+    private val prefs = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
+
+    fun load(id: Int): WidgetConfig =
+        prefs.getString("$id", null)
+            ?.let { runCatching { WidgetConfig.fromJson(it) }.getOrNull() }
+            ?: WidgetConfig()
+
+    fun save(id: Int, config: WidgetConfig) {
+        prefs.edit().putString("$id", config.toJson()).apply()
+    }
+
+    fun delete(id: Int) {
+        prefs.edit().remove("$id").apply()
+    }
+
+    fun referencedFiles(): Set<String> =
+        prefs.all.keys.mapNotNull { it.toIntOrNull() }
+            .flatMap { load(it).photos }
+            .map { it.file }
+            .toSet()
+}

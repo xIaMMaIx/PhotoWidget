@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ต้นฉบับ: design/logo/b-resize.svg ย่อลงให้อยู่ใน safe zone 66dp -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group
+        android:scaleX="0.23" android:scaleY="0.23"
+        android:translateX="24.56" android:translateY="24.56">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M60,28H156A32,32 0,0 1,188 60V156A32,32 0,0 1,156 188H60A32,32 0,0 1,28 156V60A32,32 0,0 1,60 28ZM82,60a22,22 0,1 0,0.01 0Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M204,116a12,12 0,0 1,24 0V156A72,72 0,0 1,156 228H116a12,12 0,0 1,0 -24H156A48,48 0,0 0,204 156Z" />
+    </group>
+</vector>

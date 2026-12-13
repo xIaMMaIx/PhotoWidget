@@ -1,0 +1,207 @@
+package com.photowidget.app
+
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.os.Bundle
+import java.io.File
+import android.widget.ImageView
+import com.photowidget.app.data.WidgetStore
+import com.photowidget.app.widget.PhotoFlipperService
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import android.graphics.Color
+import android.widget.AdapterViewFlipper
+import android.widget.FrameLayout
+import android.widget.RemoteViews
+import com.photowidget.app.data.Photo
+import com.photowidget.app.data.PhotoAction
+import com.photowidget.app.data.ActionType
+import com.photowidget.app.ui.TapActivity
+import com.photowidget.app.ui.ConfigureActivity
+import com.photowidget.app.data.TapAction
+import com.photowidget.app.data.WidgetConfig
+import com.photowidget.app.data.cropRect
+import com.photowidget.app.widget.PhotoWidget
+import com.photowidget.app.widget.widgetComponent
+import com.photowidget.app.data.Aspect
+import com.photowidget.app.data.addSharedPhotos
+import android.net.Uri
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import com.photowidget.app.widget.renderPhoto
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class WidgetTest {
+    private val context = RuntimeEnvironment.getApplication()
+
+    @Test
+    fun cropKeepsRatioAndStaysInside() {
+        for (ratio in Aspect.entries.mapNotNull { it.ratio }) {
+            for ((w, h) in listOf(1600f to 900f, 900f to 1600f, 1000f to 1000f)) {
+                for (focus in listOf(0f, 0.5f, 1f)) {
+                    for (zoom in listOf(1f, 2.5f, 10f)) {
+                        val c = cropRect(w, h, ratio, focus, focus, zoom)
+                        assertEquals(ratio, c.width / c.height, 0.001f)
+                        assertTrue(c.left >= 0f && c.top >= 0f)
+                        assertTrue(c.left + c.width <= w + 0.01f && c.top + c.height <= h + 0.01f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun rendererMakesRoundedBitmapWithBorder() {
+        val source = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
+        source.eraseColor(Color.RED)
+        val out = renderPhoto(source, Photo("x"), 2f / 3f, 200, 40f, 10f, Color.BLUE)
+        assertEquals(200, out.width)
+        assertEquals(300, out.height)
+        assertEquals(0, Color.alpha(out.getPixel(0, 0)))
+        assertEquals(Color.BLUE, out.getPixel(100, 3))
+        assertEquals(Color.RED, out.getPixel(100, 150))
+    }
+
+    @Test
+    fun configSurvivesJson() {
+        val config = WidgetConfig(
+            photos = listOf(
+                Photo("a.jpg", 0.25f, 0.75f, 2f, PhotoAction(ActionType.APP, "com.x", "X")),
+                Photo("b.jpg"),
+            ),
+            intervalSec = 60, cornerDp = 8, borderDp = 4,
+            borderColor = Color.BLACK, tapAction = TapAction.EDIT, aspect = Aspect.PORTRAIT, shuffle = true,
+        )
+        assertEquals(config, WidgetConfig.fromJson(config.toJson()))
+    }
+
+    /** RemoteViews รับเฉพาะ view บางชนิด ลอง inflate จริงทุก layout */
+    @Test
+    fun widgetLayoutsInflate() {
+        val two = listOf(Photo("a"), Photo("b"))
+        for (seconds in listOf(0, 5, 15, 30, 60, 300)) {
+            val layout = PhotoWidget.layoutFor(WidgetConfig(photos = two, intervalSec = seconds))
+            val view = RemoteViews(context.packageName, layout)
+                .apply(context, FrameLayout(context))
+            assertNotNull(view.findViewById<AdapterViewFlipper>(R.id.flipper))
+        }
+        RemoteViews(context.packageName, R.layout.widget_empty).apply(context, FrameLayout(context))
+        RemoteViews(context.packageName, R.layout.widget_item).apply(context, FrameLayout(context))
+    }
+
+    /** เส้นทางที่ launcher ใช้จริง: update วิดเจ็ต แล้วขอรูปจาก service */
+    @Test
+    fun serviceRendersEveryAspect() {
+        writePhoto("a.jpg")
+        val id = placeWidget()
+        // จำลองการลากขยายเป็น 300x150 dp
+        AppWidgetManager.getInstance(context).updateAppWidgetOptions(id, Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150)
+        })
+        val service = Robolectric.buildService(PhotoFlipperService::class.java).create().get()
+        val factory = service.onGetViewFactory(
+            Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+        )
+        for (aspect in Aspect.entries) {
+            WidgetStore(context).save(id, WidgetConfig(photos = listOf(Photo("a.jpg")), aspect = aspect))
+            PhotoWidget.update(context, id)
+            factory.onDataSetChanged()
+            val view = factory.getViewAt(0).apply(context, FrameLayout(context))
+            val bitmap = (view.findViewById<ImageView>(R.id.photo).drawable as BitmapDrawable).bitmap
+            assertEquals(aspect.ratio ?: 2f, bitmap.width.toFloat() / bitmap.height, 0.01f)
+        }
+
+        val many = List(15) { Photo("a.jpg", focusX = it / 15f) }
+        WidgetStore(context).save(id, WidgetConfig(photos = many, shuffle = true))
+        factory.onDataSetChanged()
+        assertEquals(15, factory.count)
+    }
+
+    @Test
+    fun sharedPhotosAreAppendedUpToTheLimit() {
+        val id = placeWidget()
+        WidgetStore(context).save(id, WidgetConfig(photos = List(13) { Photo("old$it") }))
+        val jpeg = ByteArrayOutputStream().also {
+            Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it)
+        }.toByteArray()
+        val uris = List(4) { Uri.parse("content://gallery/$it") }
+        uris.forEach {
+            shadowOf(context.contentResolver).registerInputStreamSupplier(it) { ByteArrayInputStream(jpeg) }
+        }
+        val blocked = Uri.parse("file:///data/data/com.photowidget.app/files/x.jpg")
+
+        assertEquals(2, addSharedPhotos(context, id, listOf(blocked) + uris))
+        assertEquals(15, WidgetStore(context).load(id).photos.size)
+        assertEquals(2, File(context.filesDir, "photos").listFiles()!!.size)
+        assertEquals(0, addSharedPhotos(context, id, uris))
+    }
+
+    @Test
+    fun configFromVersion1StillLoads() {
+        val old = """{"intervalSec":15,"cornerDp":16,"borderDp":0,"borderColor":-1,"tapAction":"NEXT","photos":[]}"""
+        assertEquals(Aspect.FILL, WidgetConfig.fromJson(old).aspect)
+    }
+
+    @Test
+    fun tappingPhotoRunsItsOwnAction() {
+        val id = placeWidget()
+        WidgetStore(context).save(
+            id,
+            WidgetConfig(
+                photos = listOf(
+                    Photo("link", action = PhotoAction(ActionType.LINK, "example.com/a")),
+                    Photo("dial", action = PhotoAction(ActionType.DIAL, "081-234 5678")),
+                    Photo("sms", action = PhotoAction(ActionType.SMS, "0812345678")),
+                    Photo("gone", action = PhotoAction(ActionType.APP, "no.such.app")),
+                    Photo("plain"),
+                ),
+                tapAction = TapAction.EDIT,
+            ),
+        )
+        fun tap(file: String): Intent {
+            val intent = Intent(context, TapActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra(TapActivity.EXTRA_PHOTO, file)
+            val activity = Robolectric.buildActivity(TapActivity::class.java, intent).create().get()
+            assertTrue(activity.isFinishing)
+            return shadowOf(activity).nextStartedActivity
+        }
+
+        assertEquals("https://example.com/a", tap("link").dataString)
+        assertEquals(Intent.ACTION_DIAL, tap("dial").action)
+        assertEquals("smsto", tap("sms").data!!.scheme)
+        // แอปถูกลบ หรือรูปไม่มี action + ค่าวิดเจ็ตเป็นแก้ไข -> เปิดหน้าตั้งค่า
+        for (file in listOf("gone", "plain")) {
+            assertEquals(ConfigureActivity::class.java.name, tap(file).component!!.className)
+        }
+    }
+
+    private fun writePhoto(name: String) {
+        val dir = File(context.filesDir, "photos").apply { mkdirs() }
+        val source = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
+        source.eraseColor(Color.GREEN)
+        File(dir, name).outputStream().use { source.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+    }
+
+    private fun placeWidget(): Int {
+        shadowOf(AppWidgetManager.getInstance(context)).addBoundWidget(1, AppWidgetProviderInfo().apply {
+            provider = widgetComponent(context)
+        })
+        return 1
+    }
+}
