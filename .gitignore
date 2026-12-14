@@ -10,3 +10,7 @@ local.properties
 !.dev.vars.example
 .env*
 !.env.example
+
+# Landing page (deployed with wrangler, kept out of the repo)
+web/
+wrangler.jsonc
