@@ -107,10 +107,9 @@ abstract class PhotoWidget : AppWidgetProvider() {
             @Suppress("DEPRECATION")
             views.setRemoteAdapter(R.id.flipper, adapter)
 
-            // มีรูปที่ตั้ง action ไว้: ทุกการแตะต้องผ่าน TapActivity ซึ่งดูว่าแตะรูปไหน
-            val tap = if (config.photos.any { it.action != null }) {
-                tapIntent(context, id)
-            } else when (config.tapAction) {
+            // shortcut ผ่าน TapActivity ซึ่งรับมือกรณีแอปปลายทางถูกลบไปแล้ว
+            val tap = when (config.tapAction) {
+                TapAction.SHORTCUT -> tapIntent(context, id)
                 TapAction.EDIT -> editIntent(context, id, mutable = true)
                 TapAction.NEXT -> PendingIntent.getBroadcast(
                     context,

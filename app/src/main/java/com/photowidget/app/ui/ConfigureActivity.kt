@@ -172,24 +172,10 @@ private fun ConfigureScreen(
                             modifier = modifier.border(3.dp, MaterialTheme.colorScheme.primary, corner)
                         }
                         val thumb = model.bitmaps[item.file]
-                        Box {
-                            if (thumb != null) {
-                                Image(thumb, "รูปที่ ${index + 1}", modifier, contentScale = ContentScale.Crop)
-                            } else {
-                                Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
-                            }
-                            // ป้ายบอกว่ารูปนี้มี action ของตัวเอง
-                            item.action?.let {
-                                Text(
-                                    it.type.label,
-                                    Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .background(MaterialTheme.colorScheme.primary)
-                                        .padding(horizontal = 4.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
+                        if (thumb != null) {
+                            Image(thumb, "รูปที่ ${index + 1}", modifier, contentScale = ContentScale.Crop)
+                        } else {
+                            Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
                         }
                     }
                     if (room > 0 && count > 0) {
@@ -220,10 +206,7 @@ private fun ConfigureScreen(
                         TextButton(onClick = model::removeSelected) { Text("ลบรูป") }
                     }
                 }
-                if (photo != null) {
-                    ActionEditor(photo.action) { action -> model.editSelected { it.copy(action = action) } }
-                    HorizontalDivider()
-                }
+                HorizontalDivider()
 
                 Section("รูปในกรอบ")
                 Choices(
@@ -245,11 +228,14 @@ private fun ConfigureScreen(
                     )
                 }
 
-                Section("เมื่อแตะวิดเจ็ต (รูปที่ไม่ได้ตั้งค่าเฉพาะ)")
+                Section("เมื่อแตะวิดเจ็ต")
                 Choices(
-                    listOf(TapAction.NEXT to "รูปถัดไป", TapAction.EDIT to "แก้ไข"),
+                    listOf(TapAction.NEXT to "รูปถัดไป", TapAction.EDIT to "แก้ไข", TapAction.SHORTCUT to "Shortcut"),
                     config.tapAction,
                 ) { value -> model.update { it.copy(tapAction = value) } }
+                if (config.tapAction == TapAction.SHORTCUT) {
+                    ShortcutEditor(config.shortcut) { value -> model.update { it.copy(shortcut = value) } }
+                }
 
                 Section("มุมโค้ง ${config.cornerDp}")
                 Slider(

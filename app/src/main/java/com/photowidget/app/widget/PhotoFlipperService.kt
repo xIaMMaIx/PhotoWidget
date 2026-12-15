@@ -10,7 +10,6 @@ import com.photowidget.app.data.ImageStore
 import com.photowidget.app.data.Photo
 import com.photowidget.app.data.WidgetConfig
 import com.photowidget.app.data.WidgetStore
-import com.photowidget.app.ui.TapActivity
 import kotlin.math.roundToInt
 
 class PhotoFlipperService : RemoteViewsService() {
@@ -64,9 +63,7 @@ private class PhotoFactory(
         )
         item.setOnClickFillInIntent(
             R.id.photo,
-            Intent()
-                .putExtra(TapActivity.EXTRA_PHOTO, photo.file)
-                .putExtra(PhotoWidget.EXTRA_POSITION, position),
+            Intent().putExtra(PhotoWidget.EXTRA_POSITION, position),
         )
         return item
     }

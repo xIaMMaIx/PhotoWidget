@@ -100,10 +100,8 @@ class ConfigureViewModel(app: Application) : AndroidViewModel(app) {
         // รูปที่ถูกแชร์เข้ามาระหว่างเปิดหน้านี้อยู่ ต้องไม่ถูกเขียนทับหาย
         val shared = store.load(widgetId).photos.filter { p -> original.photos.none { it.file == p.file } }
         config = config.copy(photos = (config.photos + shared).take(MAX_PHOTOS))
-        // action ที่ยังกรอกไม่ครบถือว่าไม่ได้ตั้ง
-        config = config.copy(
-            photos = config.photos.map { if (it.action?.value?.isBlank() == true) it.copy(action = null) else it },
-        )
+        // shortcut ที่ยังกรอกไม่ครบถือว่าไม่ได้ตั้ง
+        if (config.shortcut?.value?.isBlank() == true) config = config.copy(shortcut = null)
         store.save(widgetId, config)
         val used = config.photos.map { it.file }.toSet()
         images.delete((original.photos.map { it.file } + imported).filter { it !in used })

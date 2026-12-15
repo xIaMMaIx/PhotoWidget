@@ -9,13 +9,13 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import com.photowidget.app.data.ActionType
-import com.photowidget.app.data.PhotoAction
+import com.photowidget.app.data.Shortcut
 import com.photowidget.app.data.TapAction
 import com.photowidget.app.data.WidgetStore
 import com.photowidget.app.widget.PhotoWidget
 
 /**
- * ตัวกลางที่ไม่มีหน้าจอ: รับการแตะรูปแล้วทำ action ของรูปนั้น
+ * ตัวกลางที่ไม่มีหน้าจอ: รับการแตะรูปแล้วเปิด shortcut ของวิดเจ็ต
  * ต้องเป็น activity เพราะ Android ไม่ให้ receiver เปิดแอปอื่นจากเบื้องหลัง
  */
 class TapActivity : Activity() {
@@ -28,15 +28,14 @@ class TapActivity : Activity() {
     private fun handle() {
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
         val config = WidgetStore(this).load(id)
-        val file = intent.getStringExtra(EXTRA_PHOTO)
-        val action = config.photos.firstOrNull { it.file == file }?.action
-
-        if (action == null) {
-            when (config.tapAction) {
-                TapAction.NEXT ->
-                    PhotoWidget.showNext(this, id, intent.getIntExtra(PhotoWidget.EXTRA_POSITION, -1))
-                TapAction.EDIT -> edit(id)
-            }
+        val action = config.shortcut
+        if (config.tapAction == TapAction.NEXT) {
+            PhotoWidget.showNext(this, id, intent.getIntExtra(PhotoWidget.EXTRA_POSITION, -1))
+            return
+        }
+        // ยังไม่ได้ตั้ง shortcut ก็เปิดหน้าตั้งค่า
+        if (config.tapAction == TapAction.EDIT || action == null) {
+            edit(id)
             return
         }
         val target = actionIntent(this, action)
@@ -44,7 +43,7 @@ class TapActivity : Activity() {
             if (target == null) throw ActivityNotFoundException()
             startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(this, "เปิดไม่ได้ ลองตั้งค่ารูปนี้ใหม่", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "เปิดไม่ได้ ลองตั้ง shortcut ใหม่", Toast.LENGTH_LONG).show()
             edit(id)
         }
     }
@@ -56,14 +55,10 @@ class TapActivity : Activity() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
     }
-
-    companion object {
-        const val EXTRA_PHOTO = "photo"
-    }
 }
 
 /** null ถ้าแอปปลายทางไม่มีอยู่แล้ว */
-fun actionIntent(context: Context, action: PhotoAction): Intent? = when (action.type) {
+fun actionIntent(context: Context, action: Shortcut): Intent? = when (action.type) {
     ActionType.APP -> context.packageManager.getLaunchIntentForPackage(action.value)
     ActionType.LINK -> Intent(Intent.ACTION_VIEW, Uri.parse(normalizeLink(action.value)))
     // เปิดหน้าโทร/ข้อความพร้อมเบอร์ ผู้ใช้กดยืนยันเอง จึงไม่ต้องขอสิทธิ์

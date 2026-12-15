@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -43,7 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.photowidget.app.data.ActionType
-import com.photowidget.app.data.PhotoAction
+import com.photowidget.app.data.Shortcut
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -66,13 +65,13 @@ private fun launcherApps(context: Context): List<AppEntry> {
 }
 
 /** อ่านเบอร์จากรายชื่อที่ผู้ใช้เลือก (ได้สิทธิ์ชั่วคราวเฉพาะรายการนั้น) */
-private fun readContact(context: Context, uri: Uri): PhotoAction? =
+private fun readContact(context: Context, uri: Uri): Shortcut? =
     context.contentResolver.query(uri, arrayOf(Phone.NUMBER, Phone.DISPLAY_NAME), null, null, null)
-        ?.use { if (it.moveToFirst()) PhotoAction(ActionType.DIAL, it.getString(0), it.getString(1) ?: "") else null }
+        ?.use { if (it.moveToFirst()) Shortcut(ActionType.DIAL, it.getString(0), it.getString(1) ?: "") else null }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ActionEditor(action: PhotoAction?, onChange: (PhotoAction?) -> Unit) {
+fun ShortcutEditor(action: Shortcut?, onChange: (Shortcut) -> Unit) {
     val context = LocalContext.current
     var picking by rememberSaveable { mutableStateOf(false) }
     var noContacts by remember { mutableStateOf(false) }
@@ -82,14 +81,12 @@ fun ActionEditor(action: PhotoAction?, onChange: (PhotoAction?) -> Unit) {
         if (picked != null) onChange(picked.copy(type = action?.type ?: ActionType.DIAL))
     }
 
-    Text("เมื่อแตะรูปนี้", style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = action == null, onClick = { onChange(null) }, label = { Text("ตามวิดเจ็ต") })
         ActionType.entries.forEach { type ->
             FilterChip(
                 selected = action?.type == type,
                 onClick = {
-                    if (action?.type != type) onChange(PhotoAction(type))
+                    if (action?.type != type) onChange(Shortcut(type))
                     if (type == ActionType.APP) picking = true
                 },
                 label = { Text(type.label) },
@@ -147,7 +144,7 @@ fun ActionEditor(action: PhotoAction?, onChange: (PhotoAction?) -> Unit) {
                                 Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        onChange(PhotoAction(ActionType.APP, app.packageName, app.label))
+                                        onChange(Shortcut(ActionType.APP, app.packageName, app.label))
                                         picking = false
                                     }
                                     .padding(vertical = 8.dp),

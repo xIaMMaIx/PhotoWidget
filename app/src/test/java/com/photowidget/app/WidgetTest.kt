@@ -17,7 +17,7 @@ import android.widget.AdapterViewFlipper
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import com.photowidget.app.data.Photo
-import com.photowidget.app.data.PhotoAction
+import com.photowidget.app.data.Shortcut
 import com.photowidget.app.data.ActionType
 import com.photowidget.app.ui.TapActivity
 import com.photowidget.app.ui.ConfigureActivity
@@ -80,11 +80,12 @@ class WidgetTest {
     fun configSurvivesJson() {
         val config = WidgetConfig(
             photos = listOf(
-                Photo("a.jpg", 0.25f, 0.75f, 2f, PhotoAction(ActionType.APP, "com.x", "X")),
+                Photo("a.jpg", 0.25f, 0.75f, 2f),
                 Photo("b.jpg"),
             ),
             intervalSec = 60, cornerDp = 8, borderDp = 4,
-            borderColor = Color.BLACK, tapAction = TapAction.EDIT, aspect = Aspect.PORTRAIT, shuffle = true,
+            borderColor = Color.BLACK, tapAction = TapAction.SHORTCUT, aspect = Aspect.PORTRAIT, shuffle = true,
+            shortcut = Shortcut(ActionType.APP, "com.x", "X"),
         )
         assertEquals(config, WidgetConfig.fromJson(config.toJson()))
     }
@@ -157,37 +158,44 @@ class WidgetTest {
         assertEquals(Aspect.FILL, WidgetConfig.fromJson(old).aspect)
     }
 
+    /** เวอร์ชันก่อนผูก shortcut กับรูป: ย้ายมาเป็นของทั้งวิดเจ็ต */
     @Test
-    fun tappingPhotoRunsItsOwnAction() {
+    fun perPhotoShortcutMovesToWidget() {
+        val old = """{"intervalSec":15,"cornerDp":16,"borderDp":0,"borderColor":-1,"tapAction":"NEXT","photos":[
+            {"file":"a","focusX":0.5,"focusY":0.5,"zoom":1},
+            {"file":"b","focusX":0.5,"focusY":0.5,"zoom":1,"action":{"type":"LINK","value":"x.com","label":""}}]}"""
+        val config = WidgetConfig.fromJson(old)
+        assertEquals(TapAction.SHORTCUT, config.tapAction)
+        assertEquals(Shortcut(ActionType.LINK, "x.com"), config.shortcut)
+        assertEquals(config, WidgetConfig.fromJson(config.toJson()))
+    }
+
+    @Test
+    fun tappingAnyPhotoRunsTheWidgetShortcut() {
         val id = placeWidget()
-        WidgetStore(context).save(
-            id,
-            WidgetConfig(
-                photos = listOf(
-                    Photo("link", action = PhotoAction(ActionType.LINK, "example.com/a")),
-                    Photo("dial", action = PhotoAction(ActionType.DIAL, "081-234 5678")),
-                    Photo("sms", action = PhotoAction(ActionType.SMS, "0812345678")),
-                    Photo("gone", action = PhotoAction(ActionType.APP, "no.such.app")),
-                    Photo("plain"),
+        fun tap(shortcut: Shortcut?): Intent {
+            WidgetStore(context).save(
+                id,
+                WidgetConfig(
+                    photos = listOf(Photo("a"), Photo("b")),
+                    tapAction = TapAction.SHORTCUT,
+                    shortcut = shortcut,
                 ),
-                tapAction = TapAction.EDIT,
-            ),
-        )
-        fun tap(file: String): Intent {
+            )
             val intent = Intent(context, TapActivity::class.java)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .putExtra(TapActivity.EXTRA_PHOTO, file)
+                .putExtra(PhotoWidget.EXTRA_POSITION, 1)
             val activity = Robolectric.buildActivity(TapActivity::class.java, intent).create().get()
             assertTrue(activity.isFinishing)
             return shadowOf(activity).nextStartedActivity
         }
 
-        assertEquals("https://example.com/a", tap("link").dataString)
-        assertEquals(Intent.ACTION_DIAL, tap("dial").action)
-        assertEquals("smsto", tap("sms").data!!.scheme)
-        // แอปถูกลบ หรือรูปไม่มี action + ค่าวิดเจ็ตเป็นแก้ไข -> เปิดหน้าตั้งค่า
-        for (file in listOf("gone", "plain")) {
-            assertEquals(ConfigureActivity::class.java.name, tap(file).component!!.className)
+        assertEquals("https://example.com/a", tap(Shortcut(ActionType.LINK, "example.com/a")).dataString)
+        assertEquals(Intent.ACTION_DIAL, tap(Shortcut(ActionType.DIAL, "081-234 5678")).action)
+        assertEquals("smsto", tap(Shortcut(ActionType.SMS, "0812345678")).data!!.scheme)
+        // แอปถูกลบ หรือยังไม่ได้ตั้ง shortcut -> เปิดหน้าตั้งค่า
+        for (shortcut in listOf(Shortcut(ActionType.APP, "no.such.app"), null)) {
+            assertEquals(ConfigureActivity::class.java.name, tap(shortcut).component!!.className)
         }
     }
 

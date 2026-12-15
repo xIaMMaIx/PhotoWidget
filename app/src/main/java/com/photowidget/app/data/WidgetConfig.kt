@@ -7,7 +7,8 @@ import org.json.JSONObject
 
 const val MAX_PHOTOS = 15
 
-enum class TapAction { NEXT, EDIT }
+/** SHORTCUT = แตะรูปไหนก็ทำ [WidgetConfig.shortcut] */
+enum class TapAction { NEXT, EDIT, SHORTCUT }
 
 /** อัตราส่วนของรูป null = เต็มกรอบวิดเจ็ตตามขนาดจริง */
 enum class Aspect(val ratio: Float?, val label: String) {
@@ -17,19 +18,17 @@ enum class Aspect(val ratio: Float?, val label: String) {
     PORTRAIT(2f / 3f, "2:3"),
 }
 
-/** action เฉพาะรูป */
+/** shortcut ของวิดเจ็ต */
 enum class ActionType(val label: String) { APP("เปิดแอป"), LINK("ลิงก์"), DIAL("โทร"), SMS("ข้อความ") }
 
 /** [value] คือ package, ลิงก์ หรือเบอร์ ส่วน [label] คือชื่อที่ใช้แสดง */
-data class PhotoAction(val type: ActionType, val value: String = "", val label: String = "")
+data class Shortcut(val type: ActionType, val value: String = "", val label: String = "")
 
 data class Photo(
     val file: String,
     val focusX: Float = 0.5f,
     val focusY: Float = 0.5f,
     val zoom: Float = 1f,
-    /** null = ใช้ค่า tapAction ของวิดเจ็ต */
-    val action: PhotoAction? = null,
 )
 
 data class WidgetConfig(
@@ -42,6 +41,8 @@ data class WidgetConfig(
     val tapAction: TapAction = TapAction.NEXT,
     val aspect: Aspect = Aspect.FILL,
     val shuffle: Boolean = false,
+    /** ใช้เมื่อ [tapAction] เป็น SHORTCUT */
+    val shortcut: Shortcut? = null,
 ) {
     fun toJson(): String = JSONObject()
         .put("intervalSec", intervalSec)
@@ -51,15 +52,15 @@ data class WidgetConfig(
         .put("tapAction", tapAction.name)
         .put("aspect", aspect.name)
         .put("shuffle", shuffle)
+        .put("shortcut", shortcut?.let {
+            JSONObject().put("type", it.type.name).put("value", it.value).put("label", it.label)
+        })
         .put("photos", JSONArray(photos.map {
             JSONObject()
                 .put("file", it.file)
                 .put("focusX", it.focusX.toDouble())
                 .put("focusY", it.focusY.toDouble())
                 .put("zoom", it.zoom.toDouble())
-                .put("action", it.action?.let { a ->
-                    JSONObject().put("type", a.type.name).put("value", a.value).put("label", a.label)
-                })
         }))
         .toString()
 
@@ -67,6 +68,9 @@ data class WidgetConfig(
         fun fromJson(text: String): WidgetConfig {
             val json = JSONObject(text)
             val photos = json.getJSONArray("photos")
+            // เวอร์ชันก่อนผูก shortcut ไว้กับรูป: ใช้ของรูปแรกที่มีกับทั้งวิดเจ็ต
+            val legacy = if (json.has("shortcut")) null else
+                List(photos.length()) { photos.getJSONObject(it).optJSONObject("action") }.firstOrNull { it != null }
             return WidgetConfig(
                 photos = List(photos.length()) { i ->
                     val p = photos.getJSONObject(i)
@@ -75,24 +79,20 @@ data class WidgetConfig(
                         p.getDouble("focusX").toFloat(),
                         p.getDouble("focusY").toFloat(),
                         p.getDouble("zoom").toFloat(),
-                        p.optJSONObject("action")?.let { a ->
-                            PhotoAction(
-                                ActionType.valueOf(a.getString("type")),
-                                a.getString("value"),
-                                a.getString("label"),
-                            )
-                        },
                     )
                 },
                 intervalSec = json.getInt("intervalSec"),
                 cornerDp = json.getInt("cornerDp"),
                 borderDp = json.getInt("borderDp"),
                 borderColor = json.getInt("borderColor"),
-                tapAction = TapAction.valueOf(json.getString("tapAction")),
+                tapAction = if (legacy != null) TapAction.SHORTCUT else TapAction.valueOf(json.getString("tapAction")),
                 // ค่าจากเวอร์ชันก่อนใช้ "fill" (false = ล็อกจัตุรัสสำหรับวิดเจ็ตที่ยังอยู่)
                 aspect = Aspect.entries.firstOrNull { it.name == json.optString("aspect") }
                     ?: if (json.optBoolean("fill", true)) Aspect.FILL else Aspect.SQUARE,
                 shuffle = json.optBoolean("shuffle", false),
+                shortcut = (json.optJSONObject("shortcut") ?: legacy)?.let {
+                    Shortcut(ActionType.valueOf(it.getString("type")), it.getString("value"), it.getString("label"))
+                },
             )
         }
     }
