@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.RemoteViews
 import com.photowidget.app.R
 import com.photowidget.app.data.ImageStore
@@ -63,6 +64,8 @@ abstract class PhotoWidget : AppWidgetProvider() {
         /** ลำดับ (ใน adapter) ของรูปที่ถูกแตะ */
         const val EXTRA_POSITION = "position"
 
+        private const val EXTRA_REVISION = "revision"
+
         fun layoutFor(config: WidgetConfig): Int {
             if (config.photos.size < 2) return R.layout.widget_manual
             return when (config.intervalSec) {
@@ -102,6 +105,10 @@ abstract class PhotoWidget : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, layoutFor(config))
             val adapter = Intent(context, PhotoFlipperService::class.java)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                // Android 15+ (เช่น HyperOS 4) แคชรายการรูปตาม intent และไม่สน
+                // notifyAppWidgetViewDataChanged จึงต้องให้ intent เปลี่ยนทุกครั้งที่อัปเดต
+                // ไม่งั้นลากขยายหรือแก้ไขแล้ววิดเจ็ตยังแสดงรูปเดิม
+                .putExtra(EXTRA_REVISION, SystemClock.elapsedRealtimeNanos())
             // data ต้องไม่ซ้ำกัน ไม่งั้นระบบจะใช้ factory ร่วมกันระหว่างวิดเจ็ต
             adapter.data = Uri.parse(adapter.toUri(Intent.URI_INTENT_SCHEME))
             @Suppress("DEPRECATION")
