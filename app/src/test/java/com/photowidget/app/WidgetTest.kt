@@ -228,6 +228,26 @@ class WidgetTest {
         assertEquals(0, PhotoWidget.shownPhoto(context, id))
     }
 
+    /** แบบไม่สลับเองมีรูปเดียวในวิดเจ็ต launcher ที่ใช้ ViewFlipper เดิมต่อจึงสลับรูปเองไม่ได้ */
+    @Test
+    fun manualWidgetHoldsOnlyTheShownPhoto() {
+        writePhoto("a.jpg")
+        val id = placeWidget()
+        val photos = List(3) { Photo("a.jpg", focusX = it / 3f) }
+        WidgetStore(context).save(id, WidgetConfig(photos = photos, intervalSec = 0))
+        PhotoWidget.update(context, id)
+        assertEquals(1, renderedBitmaps(id).size)
+        val shown = List(4) {
+            PhotoWidget.showNext(context, id)
+            PhotoWidget.shownPhoto(context, id)
+        }
+        assertEquals(listOf(1, 2, 0, 1), shown)
+        // วาดใหม่ตอน resize ต้องคงรูปเดิมไว้
+        PhotoWidget.update(context, id)
+        assertEquals(1, PhotoWidget.shownPhoto(context, id))
+        assertEquals(1, renderedBitmaps(id).size)
+    }
+
     @Test
     fun tappingAnyPhotoRunsTheWidgetShortcut() {
         val id = placeWidget()

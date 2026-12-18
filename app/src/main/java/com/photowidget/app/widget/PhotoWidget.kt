@@ -90,6 +90,8 @@ abstract class PhotoWidget : AppWidgetProvider() {
 
         /** รอให้ขนาดนิ่งก่อนวาด (หน่วย ms) */
         private const val SETTLE_MS = 400L
+        /** รอให้ launcher วาดเสร็จก่อนส่งคำสั่งให้เริ่มสลับ (หน่วย ms) */
+        private const val NUDGE_MS = 500L
         private val settleHandler = Handler(Looper.getMainLooper())
         private val settleGeneration = mutableMapOf<Int, Int>()
 
@@ -117,17 +119,24 @@ abstract class PhotoWidget : AppWidgetProvider() {
         /**
          * แอปจำเองว่ารูปไหนแสดงอยู่ ไม่เชื่อลำดับที่ติดมากับการแตะ เพราะ launcher ของ HyperOS 4
          * ส่ง click ของรูปเก่ามาหลังวนครบรอบ ทำให้แตะแล้ววนอยู่แค่ 2 รูป
-         * ส่วนการระบุรูปแบบตายตัวกันไม่ให้ launcher ที่ apply คำสั่งเดิมซ้ำเลื่อนรูปเกิน
          */
         fun showNext(context: Context, id: Int) {
             val config = WidgetStore(context).load(id)
             if (config.photos.size < 2) return
             val next = (shownPhoto(context, id) + 1) % config.photos.size
             setShownPhoto(context, id, next)
+            if (!flips(config)) {
+                // แบบไม่สลับเองมีรูปเดียวในวิดเจ็ต จึงวาดรูปถัดไปใหม่ทั้งหมด
+                update(context, id)
+                return
+            }
+            // ระบุรูปแบบตายตัว กันไม่ให้ launcher ที่ apply คำสั่งเดิมซ้ำเลื่อนรูปเกิน
             val views = RemoteViews(context.packageName, layoutFor(config))
             views.setDisplayedChild(R.id.flipper, next)
             AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, views)
         }
+
+        private fun flips(config: WidgetConfig) = layoutFor(config) != R.layout.widget_manual
 
         private fun positions(context: Context) =
             context.getSharedPreferences("shown_photo", Context.MODE_PRIVATE)
@@ -140,7 +149,17 @@ abstract class PhotoWidget : AppWidgetProvider() {
 
         fun update(context: Context, id: Int) {
             if (!isOurWidget(context, id)) return
-            AppWidgetManager.getInstance(context).updateAppWidget(id, buildViews(context, id))
+            val manager = AppWidgetManager.getInstance(context)
+            manager.updateAppWidget(id, buildViews(context, id))
+            val config = WidgetStore(context).load(id)
+            if (config.photos.size < 2 || !flips(config)) return
+            /*
+             * launcher ของ HyperOS 4 ใช้ ViewFlipper ตัวเดิมต่อ ถ้าเดิมไม่สลับเอง ก็จะยังไม่สลับ
+             * จนกว่าจะได้คำสั่งแบบเดียวกับการแตะ จึงส่งคำสั่งนั้นตามไปหลังวาดเสร็จ
+             */
+            val nudge = RemoteViews(context.packageName, layoutFor(config))
+            nudge.setDisplayedChild(R.id.flipper, 0)
+            settleHandler.postDelayed({ manager.partiallyUpdateAppWidget(id, nudge) }, NUDGE_MS)
         }
 
         /** หน้าตาทั้งหมดของวิดเจ็ต: รูปทุกใบอยู่ใน RemoteViews เดียว */
@@ -152,10 +171,21 @@ abstract class PhotoWidget : AppWidgetProvider() {
                 return views
             }
 
-            // วาดใหม่ทั้งหมด ViewFlipper กลับไปเริ่มที่รูปแรก
-            setShownPhoto(context, id, 0)
             val views = RemoteViews(context.packageName, layoutFor(config))
-            val photos = if (config.shuffle) config.photos.shuffled() else config.photos
+            val ordered = if (config.shuffle) config.photos.shuffled() else config.photos
+            /*
+             * launcher ของ HyperOS 4 อาจใช้ ViewFlipper ตัวเดิมต่อตอนเปลี่ยน layout และ RemoteViews
+             * สั่งหยุดสลับไม่ได้ จึงตั้งช่วงเวลาเองทุกครั้ง และแบบไม่สลับเองใส่แค่รูปที่แสดงอยู่รูปเดียว
+             */
+            val photos = if (flips(config)) {
+                // วาดใหม่ทั้งหมด ViewFlipper กลับไปเริ่มที่รูปแรก
+                setShownPhoto(context, id, 0)
+                views.setInt(R.id.flipper, "setFlipInterval", config.intervalSec * 1000)
+                ordered
+            } else {
+                views.setInt(R.id.flipper, "setFlipInterval", Int.MAX_VALUE)
+                listOf(ordered[shownPhoto(context, id) % ordered.size])
+            }
             // shortcut ผ่าน TapActivity ซึ่งรับมือกรณีแอปปลายทางถูกลบไปแล้ว
             val slides = photoSlides(context, id, config, photos) { _ ->
                 when (config.tapAction) {
