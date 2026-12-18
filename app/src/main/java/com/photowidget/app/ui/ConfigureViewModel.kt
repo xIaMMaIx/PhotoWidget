@@ -106,7 +106,7 @@ class ConfigureViewModel(app: Application) : AndroidViewModel(app) {
         val used = config.photos.map { it.file }.toSet()
         images.delete((original.photos.map { it.file } + imported).filter { it !in used })
         saved = true
-        PhotoWidget.update(getApplication(), widgetId)
+        PhotoWidget.updateLater(getApplication(), widgetId)
     }
 
     /** ออกโดยไม่บันทึก: ลบรูปที่เพิ่งนำเข้า */

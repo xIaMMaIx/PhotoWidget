@@ -7,10 +7,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import android.widget.RemoteViews
+import java.util.concurrent.Executors
 import com.photowidget.app.R
 import com.photowidget.app.data.ImageStore
 import com.photowidget.app.data.TapAction
@@ -32,7 +33,15 @@ fun isOurWidget(context: Context, id: Int): Boolean =
 
 abstract class PhotoWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        ids.forEach { update(context, it) }
+        val pending = goAsync()
+        val app = context.applicationContext
+        worker.execute {
+            try {
+                ids.forEach { update(app, it) }
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -41,7 +50,24 @@ abstract class PhotoWidget : AppWidgetProvider() {
         id: Int,
         options: Bundle,
     ) {
-        update(context, id)
+        // ระหว่างลากขยาย launcher ส่งขนาดมาติดกันหลายครั้ง วาดรอบเดียวเมื่อขนาดนิ่งแล้ว
+        val generation = (settleGeneration[id] ?: 0) + 1
+        settleGeneration[id] = generation
+        val pending = goAsync()
+        val app = context.applicationContext
+        settleHandler.postDelayed({
+            if (settleGeneration[id] != generation) {
+                pending.finish()
+                return@postDelayed
+            }
+            worker.execute {
+                try {
+                    update(app, id)
+                } finally {
+                    pending.finish()
+                }
+            }
+        }, SETTLE_MS)
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
@@ -61,10 +87,22 @@ abstract class PhotoWidget : AppWidgetProvider() {
     companion object {
         private const val ACTION_NEXT = "com.photowidget.app.NEXT"
 
-        /** ลำดับ (ใน adapter) ของรูปที่ถูกแตะ */
+        /** ลำดับของรูปที่ถูกแตะ */
         const val EXTRA_POSITION = "position"
 
-        private const val EXTRA_REVISION = "revision"
+        /** รอให้ขนาดนิ่งก่อนวาด (หน่วย ms) */
+        private const val SETTLE_MS = 400L
+        private val settleHandler = Handler(Looper.getMainLooper())
+        private val settleGeneration = mutableMapOf<Int, Int>()
+
+        /** วาดวิดเจ็ตทีละงานตามลำดับ ไม่ให้ผลของการวาดครั้งก่อนมาทับครั้งหลัง */
+        private val worker = Executors.newSingleThreadExecutor()
+
+        /** อัปเดตในเบื้องหลัง สำหรับเรียกจากหน้าจอ เพราะการวาดรูปหลายใบใช้เวลา */
+        fun updateLater(context: Context, id: Int) {
+            val app = context.applicationContext
+            worker.execute { update(app, id) }
+        }
 
         fun layoutFor(config: WidgetConfig): Int {
             if (config.photos.size < 2) return R.layout.widget_manual
@@ -91,47 +129,43 @@ abstract class PhotoWidget : AppWidgetProvider() {
         }
 
         fun update(context: Context, id: Int) {
-            val manager = AppWidgetManager.getInstance(context)
             if (!isOurWidget(context, id)) return
-            val config = WidgetStore(context).load(id)
+            AppWidgetManager.getInstance(context).updateAppWidget(id, buildViews(context, id))
+        }
 
+        /** หน้าตาทั้งหมดของวิดเจ็ต: รูปทุกใบอยู่ใน RemoteViews เดียว */
+        fun buildViews(context: Context, id: Int): RemoteViews {
+            val config = WidgetStore(context).load(id)
             if (config.photos.isEmpty()) {
                 val views = RemoteViews(context.packageName, R.layout.widget_empty)
                 views.setOnClickPendingIntent(R.id.root, editIntent(context, id))
-                manager.updateAppWidget(id, views)
-                return
+                return views
             }
 
             val views = RemoteViews(context.packageName, layoutFor(config))
-            val adapter = Intent(context, PhotoFlipperService::class.java)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                // Android 15+ (เช่น HyperOS 4) แคชรายการรูปตาม intent และไม่สน
-                // notifyAppWidgetViewDataChanged จึงต้องให้ intent เปลี่ยนทุกครั้งที่อัปเดต
-                // ไม่งั้นลากขยายหรือแก้ไขแล้ววิดเจ็ตยังแสดงรูปเดิม
-                .putExtra(EXTRA_REVISION, SystemClock.elapsedRealtimeNanos())
-            // data ต้องไม่ซ้ำกัน ไม่งั้นระบบจะใช้ factory ร่วมกันระหว่างวิดเจ็ต
-            adapter.data = Uri.parse(adapter.toUri(Intent.URI_INTENT_SCHEME))
-            @Suppress("DEPRECATION")
-            views.setRemoteAdapter(R.id.flipper, adapter)
-
+            val photos = if (config.shuffle) config.photos.shuffled() else config.photos
             // shortcut ผ่าน TapActivity ซึ่งรับมือกรณีแอปปลายทางถูกลบไปแล้ว
-            val tap = when (config.tapAction) {
-                TapAction.SHORTCUT -> tapIntent(context, id)
-                TapAction.EDIT -> editIntent(context, id, mutable = true)
-                TapAction.NEXT -> PendingIntent.getBroadcast(
-                    context,
-                    id,
-                    Intent(context, widgetProvider)
-                        .setAction(ACTION_NEXT)
-                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
-                    PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag(),
-                )
+            val slides = photoSlides(context, id, config, photos) { position ->
+                when (config.tapAction) {
+                    TapAction.SHORTCUT -> tapIntent(context, id)
+                    TapAction.EDIT -> editIntent(context, id)
+                    TapAction.NEXT -> nextIntent(context, id, position)
+                }
             }
-            views.setPendingIntentTemplate(R.id.flipper, tap)
+            views.removeAllViews(R.id.flipper)
+            slides.forEach { views.addView(R.id.flipper, it) }
+            return views
+        }
 
-            manager.updateAppWidget(id, views)
-            @Suppress("DEPRECATION")
-            manager.notifyAppWidgetViewDataChanged(id, R.id.flipper)
+        private fun nextIntent(context: Context, id: Int, position: Int): PendingIntent {
+            val intent = Intent(context, widgetProvider)
+                .setAction(ACTION_NEXT)
+                .setData(Uri.parse("photowidget://next/$id/$position"))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra(EXTRA_POSITION, position)
+            return PendingIntent.getBroadcast(
+                context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         }
 
         private fun tapIntent(context: Context, id: Int): PendingIntent {
@@ -140,24 +174,18 @@ abstract class PhotoWidget : AppWidgetProvider() {
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             return PendingIntent.getActivity(
-                context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag(),
+                context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         }
 
-        private fun mutableFlag() =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-
-        private fun editIntent(context: Context, id: Int, mutable: Boolean = false): PendingIntent {
+        private fun editIntent(context: Context, id: Int): PendingIntent {
             val intent = Intent(context, ConfigureActivity::class.java)
                 .setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
                 .setData(Uri.parse("photowidget://edit/$id"))
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            val flag = if (mutable) mutableFlag() else PendingIntent.FLAG_IMMUTABLE
-            // คนละ request code ระหว่างแบบ mutable กับ immutable
-            val requestCode = if (mutable) -id else id
             return PendingIntent.getActivity(
-                context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or flag,
+                context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         }
     }

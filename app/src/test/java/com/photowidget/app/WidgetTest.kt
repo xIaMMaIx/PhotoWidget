@@ -9,11 +9,10 @@ import android.os.Bundle
 import java.io.File
 import android.widget.ImageView
 import com.photowidget.app.data.WidgetStore
-import com.photowidget.app.widget.PhotoFlipperService
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import android.graphics.Color
-import android.widget.AdapterViewFlipper
+import android.widget.ViewFlipper
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import com.photowidget.app.data.Photo
@@ -26,6 +25,9 @@ import com.photowidget.app.data.WidgetConfig
 import com.photowidget.app.data.cropRect
 import com.photowidget.app.widget.PhotoWidget
 import com.photowidget.app.widget.widgetComponent
+import com.photowidget.app.widget.WidgetBox
+import com.photowidget.app.widget.pickSize
+import android.util.SizeF
 import com.photowidget.app.data.Aspect
 import com.photowidget.app.data.addSharedPhotos
 import android.net.Uri
@@ -34,6 +36,7 @@ import java.io.ByteArrayOutputStream
 import com.photowidget.app.widget.renderPhoto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -98,15 +101,24 @@ class WidgetTest {
             val layout = PhotoWidget.layoutFor(WidgetConfig(photos = two, intervalSec = seconds))
             val view = RemoteViews(context.packageName, layout)
                 .apply(context, FrameLayout(context))
-            assertNotNull(view.findViewById<AdapterViewFlipper>(R.id.flipper))
+            assertNotNull(view.findViewById<ViewFlipper>(R.id.flipper))
         }
         RemoteViews(context.packageName, R.layout.widget_empty).apply(context, FrameLayout(context))
         RemoteViews(context.packageName, R.layout.widget_item).apply(context, FrameLayout(context))
     }
 
-    /** เส้นทางที่ launcher ใช้จริง: update วิดเจ็ต แล้วขอรูปจาก service */
+    /** วาดวิดเจ็ตแบบที่ launcher ได้รับจริง แล้วคืนรูปทุกใบใน flipper */
+    private fun renderedBitmaps(id: Int): List<Bitmap> {
+        val root = PhotoWidget.buildViews(context, id).apply(context, FrameLayout(context))
+        val flipper = root.findViewById<ViewFlipper>(R.id.flipper)
+        return (0 until flipper.childCount).map {
+            val photo = flipper.getChildAt(it).findViewById<ImageView>(R.id.photo)
+            (photo.drawable as BitmapDrawable).bitmap
+        }
+    }
+
     @Test
-    fun serviceRendersEveryAspect() {
+    fun rendersEveryAspect() {
         writePhoto("a.jpg")
         val id = placeWidget()
         // จำลองการลากขยายเป็น 300x150 dp
@@ -114,23 +126,52 @@ class WidgetTest {
             putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)
             putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150)
         })
-        val service = Robolectric.buildService(PhotoFlipperService::class.java).create().get()
-        val factory = service.onGetViewFactory(
-            Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
-        )
         for (aspect in Aspect.entries) {
             WidgetStore(context).save(id, WidgetConfig(photos = listOf(Photo("a.jpg")), aspect = aspect))
-            PhotoWidget.update(context, id)
-            factory.onDataSetChanged()
-            val view = factory.getViewAt(0).apply(context, FrameLayout(context))
-            val bitmap = (view.findViewById<ImageView>(R.id.photo).drawable as BitmapDrawable).bitmap
+            val bitmap = renderedBitmaps(id).single()
             assertEquals(aspect.ratio ?: 2f, bitmap.width.toFloat() / bitmap.height, 0.01f)
         }
+    }
 
+    /** รูปเต็ม 15 ใบต้องรวมกันไม่เกินเพดานหน่วยความจำของวิดเจ็ต (1.5 เท่าของจอ) */
+    @Test
+    fun manyPhotosStayWithinBitmapLimit() {
+        writePhoto("a.jpg")
+        val id = placeWidget()
         val many = List(15) { Photo("a.jpg", focusX = it / 15f) }
         WidgetStore(context).save(id, WidgetConfig(photos = many, shuffle = true))
-        factory.onDataSetChanged()
-        assertEquals(15, factory.count)
+        val bitmaps = renderedBitmaps(id)
+        assertEquals(15, bitmaps.size)
+        val screen = context.resources.displayMetrics
+        val limit = screen.widthPixels.toLong() * screen.heightPixels * 4 * 3 / 2
+        assertTrue(bitmaps.sumOf { it.byteCount.toLong() } <= limit)
+    }
+
+    /** ค่า min/max อาจไม่ตรงกรอบจริง ต้องใช้ขนาดจาก OPTION_APPWIDGET_SIZES */
+    @Test
+    fun fillUsesExactSizesOverMinMax() {
+        writePhoto("a.jpg")
+        val id = placeWidget()
+        AppWidgetManager.getInstance(context).updateAppWidgetOptions(id, Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 300)
+            putParcelableArrayList(
+                AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                arrayListOf(SizeF(300f, 100f), SizeF(600f, 80f)),
+            )
+        })
+        WidgetStore(context).save(id, WidgetConfig(photos = listOf(Photo("a.jpg"))))
+        val bitmap = renderedBitmaps(id).single()
+        assertEquals(3f, bitmap.width.toFloat() / bitmap.height, 0.02f)
+    }
+
+    @Test
+    fun pickSizeFollowsOrientation() {
+        val portrait = WidgetBox(150f, 300f)
+        val landscape = WidgetBox(320f, 140f)
+        assertEquals(portrait, pickSize(listOf(landscape, portrait), landscape = false))
+        assertEquals(landscape, pickSize(listOf(portrait, landscape), landscape = true))
+        assertNull(pickSize(emptyList(), landscape = false))
     }
 
     @Test

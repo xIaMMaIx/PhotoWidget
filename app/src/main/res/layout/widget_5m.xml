@@ -3,13 +3,12 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <AdapterViewFlipper
+    <ViewFlipper
         android:id="@+id/flipper"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:autoStart="true"
         android:flipInterval="300000"
-        android:inAnimation="@android:animator/fade_in"
-        android:loopViews="true"
-        android:outAnimation="@android:animator/fade_out" />
+        android:inAnimation="@android:anim/fade_in"
+        android:outAnimation="@android:anim/fade_out" />
 </FrameLayout>
