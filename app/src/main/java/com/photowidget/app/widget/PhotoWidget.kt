@@ -75,20 +75,18 @@ abstract class PhotoWidget : AppWidgetProvider() {
         ids.forEach { id ->
             ImageStore(context).delete(store.load(id).photos.map { it.file })
             store.delete(id)
+            positions(context).edit().remove(id.toString()).apply()
         }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_NEXT) return super.onReceive(context, intent)
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
-        if (id != 0) showNext(context, id, intent.getIntExtra(EXTRA_POSITION, -1))
+        if (id != 0) showNext(context, id)
     }
 
     companion object {
         private const val ACTION_NEXT = "com.photowidget.app.NEXT"
-
-        /** ลำดับของรูปที่ถูกแตะ */
-        const val EXTRA_POSITION = "position"
 
         /** รอให้ขนาดนิ่งก่อนวาด (หน่วย ms) */
         private const val SETTLE_MS = 400L
@@ -117,15 +115,27 @@ abstract class PhotoWidget : AppWidgetProvider() {
         }
 
         /**
-         * ระบุรูปถัดไปแบบตายตัว ไม่ใช้ showNext เพราะ launcher อาจ apply คำสั่งเดิมซ้ำ
-         * ตอนดึง view ใหม่ ทำให้แตะแล้วรูปเปลี่ยนแค่ครั้งเว้นครั้ง
+         * แอปจำเองว่ารูปไหนแสดงอยู่ ไม่เชื่อลำดับที่ติดมากับการแตะ เพราะ launcher ของ HyperOS 4
+         * ส่ง click ของรูปเก่ามาหลังวนครบรอบ ทำให้แตะแล้ววนอยู่แค่ 2 รูป
+         * ส่วนการระบุรูปแบบตายตัวกันไม่ให้ launcher ที่ apply คำสั่งเดิมซ้ำเลื่อนรูปเกิน
          */
-        fun showNext(context: Context, id: Int, current: Int) {
+        fun showNext(context: Context, id: Int) {
             val config = WidgetStore(context).load(id)
-            if (current < 0 || config.photos.size < 2) return
+            if (config.photos.size < 2) return
+            val next = (shownPhoto(context, id) + 1) % config.photos.size
+            setShownPhoto(context, id, next)
             val views = RemoteViews(context.packageName, layoutFor(config))
-            views.setDisplayedChild(R.id.flipper, (current + 1) % config.photos.size)
+            views.setDisplayedChild(R.id.flipper, next)
             AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, views)
+        }
+
+        private fun positions(context: Context) =
+            context.getSharedPreferences("shown_photo", Context.MODE_PRIVATE)
+
+        fun shownPhoto(context: Context, id: Int): Int = positions(context).getInt(id.toString(), 0)
+
+        private fun setShownPhoto(context: Context, id: Int, position: Int) {
+            positions(context).edit().putInt(id.toString(), position).apply()
         }
 
         fun update(context: Context, id: Int) {
@@ -142,14 +152,16 @@ abstract class PhotoWidget : AppWidgetProvider() {
                 return views
             }
 
+            // วาดใหม่ทั้งหมด ViewFlipper กลับไปเริ่มที่รูปแรก
+            setShownPhoto(context, id, 0)
             val views = RemoteViews(context.packageName, layoutFor(config))
             val photos = if (config.shuffle) config.photos.shuffled() else config.photos
             // shortcut ผ่าน TapActivity ซึ่งรับมือกรณีแอปปลายทางถูกลบไปแล้ว
-            val slides = photoSlides(context, id, config, photos) { position ->
+            val slides = photoSlides(context, id, config, photos) { _ ->
                 when (config.tapAction) {
                     TapAction.SHORTCUT -> tapIntent(context, id)
                     TapAction.EDIT -> editIntent(context, id)
-                    TapAction.NEXT -> nextIntent(context, id, position)
+                    TapAction.NEXT -> nextIntent(context, id)
                 }
             }
             views.removeAllViews(R.id.flipper)
@@ -157,12 +169,11 @@ abstract class PhotoWidget : AppWidgetProvider() {
             return views
         }
 
-        private fun nextIntent(context: Context, id: Int, position: Int): PendingIntent {
+        private fun nextIntent(context: Context, id: Int): PendingIntent {
             val intent = Intent(context, widgetProvider)
                 .setAction(ACTION_NEXT)
-                .setData(Uri.parse("photowidget://next/$id/$position"))
+                .setData(Uri.parse("photowidget://next/$id"))
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .putExtra(EXTRA_POSITION, position)
             return PendingIntent.getBroadcast(
                 context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )

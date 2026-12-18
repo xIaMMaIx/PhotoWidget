@@ -211,6 +211,23 @@ class WidgetTest {
         assertEquals(config, WidgetConfig.fromJson(config.toJson()))
     }
 
+    /** แตะเลื่อนรูปต้องวนครบทุกใบ และวาดใหม่แล้วกลับไปเริ่มรูปแรก */
+    @Test
+    fun tappingNextCyclesThroughEveryPhoto() {
+        writePhoto("a.jpg")
+        val id = placeWidget()
+        val photos = List(4) { Photo("a.jpg", focusX = it / 4f) }
+        WidgetStore(context).save(id, WidgetConfig(photos = photos, tapAction = TapAction.NEXT))
+        PhotoWidget.update(context, id)
+        val shown = List(5) {
+            PhotoWidget.showNext(context, id)
+            PhotoWidget.shownPhoto(context, id)
+        }
+        assertEquals(listOf(1, 2, 3, 0, 1), shown)
+        PhotoWidget.update(context, id)
+        assertEquals(0, PhotoWidget.shownPhoto(context, id))
+    }
+
     @Test
     fun tappingAnyPhotoRunsTheWidgetShortcut() {
         val id = placeWidget()
@@ -225,7 +242,6 @@ class WidgetTest {
             )
             val intent = Intent(context, TapActivity::class.java)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .putExtra(PhotoWidget.EXTRA_POSITION, 1)
             val activity = Robolectric.buildActivity(TapActivity::class.java, intent).create().get()
             assertTrue(activity.isFinishing)
             return shadowOf(activity).nextStartedActivity
