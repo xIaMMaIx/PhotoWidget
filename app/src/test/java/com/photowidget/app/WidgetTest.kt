@@ -20,6 +20,9 @@ import com.photowidget.app.data.Shortcut
 import com.photowidget.app.data.ActionType
 import com.photowidget.app.ui.TapActivity
 import com.photowidget.app.ui.ConfigureActivity
+import com.photowidget.app.ui.cleanHex
+import com.photowidget.app.ui.hexText
+import com.photowidget.app.ui.parseHex
 import com.photowidget.app.data.TapAction
 import com.photowidget.app.data.WidgetConfig
 import com.photowidget.app.data.cropRect
@@ -80,6 +83,14 @@ class WidgetTest {
     }
 
     @Test
+    fun hexColorParsesPastedCode() {
+        assertEquals("FF8800", cleanHex("#ff8800"))
+        assertEquals(0xFFFF8800.toInt(), parseHex("FF8800"))
+        assertEquals("00000A", hexText(0xFF00000A.toInt()))
+        assertNull(parseHex("FF8"))
+    }
+
+    @Test
     fun configSurvivesJson() {
         val config = WidgetConfig(
             photos = listOf(
@@ -130,6 +141,29 @@ class WidgetTest {
             WidgetStore(context).save(id, WidgetConfig(photos = listOf(Photo("a.jpg")), aspect = aspect))
             val bitmap = renderedBitmaps(id).single()
             assertEquals(aspect.ratio ?: 2f, bitmap.width.toFloat() / bitmap.height, 0.01f)
+        }
+    }
+
+    /** วงกลมต้องกลมทุกขนาด 1x1 ถึง 6x6 รวมถึงกรอบที่ไม่จัตุรัส โดยไม่สนค่ามุมโค้งที่ตั้งไว้ */
+    @Test
+    fun circleStaysRoundAtEverySize() {
+        writePhoto("a.jpg")
+        val id = placeWidget()
+        WidgetStore(context).save(
+            id, WidgetConfig(photos = listOf(Photo("a.jpg")), aspect = Aspect.CIRCLE, cornerDp = 0),
+        )
+        for ((w, h) in listOf(50 to 50, 180 to 180, 400 to 400, 300 to 150)) {
+            AppWidgetManager.getInstance(context).updateAppWidgetOptions(id, Bundle().apply {
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, h)
+            })
+            val bitmap = renderedBitmaps(id).single()
+            val size = bitmap.width
+            assertEquals(size, bitmap.height)
+            // แนวทแยง: ขอบวงกลมอยู่ที่ 14.6% ของด้าน
+            assertEquals(0, Color.alpha(bitmap.getPixel(size * 12 / 100, size * 12 / 100)))
+            assertEquals(255, Color.alpha(bitmap.getPixel(size * 18 / 100, size * 18 / 100)))
+            assertEquals(255, Color.alpha(bitmap.getPixel(size / 2, size * 2 / 100 + 1)))
         }
     }
 

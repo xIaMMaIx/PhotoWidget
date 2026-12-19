@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
@@ -146,7 +147,8 @@ private fun ConfigureScreen(
                 when {
                     photo != null && bitmap != null -> CropEditor(
                         bitmap, photo, ratio,
-                        config.cornerDp, config.borderDp, config.borderColor,
+                        if (config.aspect == Aspect.CIRCLE) CircleShape else RoundedCornerShape(config.cornerDp.dp),
+                        config.borderDp, config.borderColor,
                     ) { changed -> model.editSelected { changed } }
                     model.importing -> CircularProgressIndicator()
                     else -> Button(onClick = pick) { Text("เลือกรูป") }
@@ -237,12 +239,14 @@ private fun ConfigureScreen(
                     ShortcutEditor(config.shortcut) { value -> model.update { it.copy(shortcut = value) } }
                 }
 
-                Section("มุมโค้ง ${config.cornerDp}")
-                Slider(
-                    value = config.cornerDp.toFloat(),
-                    onValueChange = { v -> model.update { it.copy(cornerDp = v.roundToInt()) } },
-                    valueRange = 0f..48f,
-                )
+                if (config.aspect != Aspect.CIRCLE) {
+                    Section("มุมโค้ง ${config.cornerDp}")
+                    Slider(
+                        value = config.cornerDp.toFloat(),
+                        onValueChange = { v -> model.update { it.copy(cornerDp = v.roundToInt()) } },
+                        valueRange = 0f..48f,
+                    )
+                }
                 Section("ความหนาขอบ ${config.borderDp}")
                 Slider(
                     value = config.borderDp.toFloat(),
@@ -250,20 +254,8 @@ private fun ConfigureScreen(
                     valueRange = 0f..12f,
                 )
                 if (config.borderDp > 0) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(0xFFFFFFFF, 0xFF000000, 0xFF9AA0A6, 0xFFE8C9A0, 0xFF88C0D0, 0xFFE59AA8)
-                            .forEach { value ->
-                                val color = value.toInt()
-                                val ring = if (color == config.borderColor) 3.dp else 1.dp
-                                Box(
-                                    Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(color))
-                                        .border(ring, MaterialTheme.colorScheme.primary, CircleShape)
-                                        .clickable { model.update { it.copy(borderColor = color) } },
-                                )
-                            }
+                    BorderColorPicker(config.borderColor) { color ->
+                        model.update { it.copy(borderColor = color) }
                     }
                 }
             }
@@ -291,14 +283,13 @@ private fun CropEditor(
     bitmap: ImageBitmap,
     photo: Photo,
     ratio: Float,
-    cornerDp: Int,
+    shape: Shape,
     borderDp: Int,
     borderColor: Int,
     onChange: (Photo) -> Unit,
 ) {
     val current by rememberUpdatedState(photo)
     val change by rememberUpdatedState(onChange)
-    val shape = RoundedCornerShape(cornerDp.dp)
     val width = bitmap.width.toFloat()
     val height = bitmap.height.toFloat()
 

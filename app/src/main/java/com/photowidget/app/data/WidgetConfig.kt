@@ -16,6 +16,9 @@ enum class Aspect(val ratio: Float?, val label: String) {
     SQUARE(1f, "1:1"),
     LANDSCAPE(3f / 2f, "3:2"),
     PORTRAIT(2f / 3f, "2:3"),
+
+    /** ไม่ใช้ cornerDp: โค้งครึ่งหนึ่งของความกว้างเสมอ จึงกลมทุกขนาดวิดเจ็ต */
+    CIRCLE(1f, "วงกลม"),
 }
 
 /** shortcut ของวิดเจ็ต */

@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.widget.RemoteViews
 import com.photowidget.app.R
+import com.photowidget.app.data.Aspect
 import com.photowidget.app.data.ImageStore
 import com.photowidget.app.data.Photo
 import com.photowidget.app.data.WidgetConfig
@@ -39,6 +40,7 @@ fun photoSlides(
     val fitDp = minOf(box.width, box.height * target)
     val outWidth = slideWidth(context, target, fitDp * density, photos.size)
     val pxPerDp = outWidth / fitDp
+    val cornerPx = if (config.aspect == Aspect.CIRCLE) outWidth / 2f else config.cornerDp * pxPerDp
 
     val images = ImageStore(context)
     return photos.mapIndexed { position, photo ->
@@ -48,7 +50,7 @@ fun photoSlides(
                 R.id.photo,
                 renderPhoto(
                     source, photo, target, outWidth,
-                    config.cornerDp * pxPerDp, config.borderDp * pxPerDp, config.borderColor,
+                    cornerPx, config.borderDp * pxPerDp, config.borderColor,
                 ),
             )
         }
