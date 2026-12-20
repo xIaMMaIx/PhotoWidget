@@ -32,7 +32,9 @@ import com.photowidget.app.widget.WidgetBox
 import com.photowidget.app.widget.pickSize
 import android.util.SizeF
 import com.photowidget.app.data.Aspect
+import com.photowidget.app.data.ImageStore
 import com.photowidget.app.data.addSharedPhotos
+import com.photowidget.app.data.cropTargetLongEdge
 import android.net.Uri
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -302,6 +304,44 @@ class WidgetTest {
         // วาดใหม่ตอน resize ต้องคงรูปเดิมไว้
         PhotoWidget.update(context, id)
         assertEquals(shown.last(), shownColor())
+    }
+
+    /** loadForCrop ต้องลดขนาด decode เมื่อรูปปลายทางเล็ก แต่ยังคงพิกเซลพอตามอัตราส่วนและ zoom */
+    @Test
+    fun loadForCropSubsamplesWithoutLosingDetail() {
+        val dir = File(context.filesDir, "photos").apply { mkdirs() }
+        val src = Bitmap.createBitmap(1600, 1200, Bitmap.Config.ARGB_8888)
+        src.eraseColor(Color.RED)
+        File(dir, "big.jpg").outputStream().use { src.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        val store = ImageStore(context)
+
+        // กรอบจัตุรัส 300px, zoom 1x -> ต้องการด้านยาว 400px (inSampleSize = 4 -> 400×300)
+        assertEquals(400, cropTargetLongEdge(1600, 1200, 1f, 300, 1f))
+        val small = store.loadForCrop("big.jpg", 1f, 300, 1f)!!
+        assertEquals(400, small.width)
+        assertEquals(300, small.height)
+
+        // กรอบจัตุรัส 300px, zoom 2x -> ต้องการด้านยาว 800px (inSampleSize = 2 -> 800×600)
+        assertEquals(800, cropTargetLongEdge(1600, 1200, 1f, 300, 2f))
+        val zoomed = store.loadForCrop("big.jpg", 1f, 300, 2f)!!
+        assertEquals(800, zoomed.width)
+        assertEquals(600, zoomed.height)
+
+        // ไฟล์หาย ต้องคืน null โดยไม่ crash
+        assertNull(store.loadForCrop("missing.jpg", 1f, 300, 1f))
+        assertNull(store.load("missing.jpg", 300))
+    }
+
+    /** ไฟล์รูปที่หายไปต้องถูกข้าม ไม่สร้างสไลด์ว่างใน ViewFlipper */
+    @Test
+    fun missingPhotoFileIsSkipped() {
+        writePhoto("exists.jpg")
+        val id = placeWidget()
+        WidgetStore(context).save(
+            id,
+            WidgetConfig(photos = listOf(Photo("missing.jpg"), Photo("exists.jpg"))),
+        )
+        assertEquals(1, renderedBitmaps(id).size)
     }
 
     @Test

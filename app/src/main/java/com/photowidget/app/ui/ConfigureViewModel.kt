@@ -104,9 +104,19 @@ class ConfigureViewModel(app: Application) : AndroidViewModel(app) {
         if (config.shortcut?.value?.isBlank() == true) config = config.copy(shortcut = null)
         store.save(widgetId, config)
         val used = config.photos.map { it.file }.toSet()
-        images.delete((original.photos.map { it.file } + imported).filter { it !in used })
+        val unused = (original.photos.map { it.file } + imported).filter { it !in used }
         saved = true
-        PhotoWidget.updateLater(getApplication(), widgetId)
+        val app = getApplication<Application>()
+        val changed = config != original || shared.isNotEmpty()
+        // ถ้าแก้แค่ shortcut (โดยไม่ได้เปลี่ยนโหมดการแตะ) ไม่ต้องวาดวิดเจ็ตใหม่ เพราะ TapActivity อ่านค่าจาก store เอง
+        val onlyShortcutChanged = shared.isEmpty() &&
+            config.tapAction == original.tapAction &&
+            config.copy(shortcut = original.shortcut) == original
+        if (changed && !onlyShortcutChanged) {
+            PhotoWidget.updateThenDelete(app, widgetId, unused, afterClose = true)
+        } else {
+            PhotoWidget.deleteFilesLater(app, unused)
+        }
     }
 
     /** ออกโดยไม่บันทึก: ลบรูปที่เพิ่งนำเข้า */

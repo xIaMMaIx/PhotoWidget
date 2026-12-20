@@ -78,10 +78,9 @@ class ShareActivity : ComponentActivity() {
         lifecycleScope.launch {
             // นำเข้าจนจบแม้ผู้ใช้กดย้อนกลับ จะได้ไม่เหลือไฟล์ค้างครึ่งๆ
             val added = withContext(Dispatchers.IO + NonCancellable) {
-                addSharedPhotos(applicationContext, widgetId, uris).also {
-                    PhotoWidget.update(applicationContext, widgetId)
-                }
+                addSharedPhotos(applicationContext, widgetId, uris)
             }
+            if (added > 0) PhotoWidget.updateLater(applicationContext, widgetId)
             val skipped = uris.size - added
             toast(if (skipped == 0) "เพิ่มแล้ว $added รูป" else "เพิ่มแล้ว $added รูป ข้าม $skipped รูป")
             finish()

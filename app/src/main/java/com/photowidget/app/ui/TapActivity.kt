@@ -30,7 +30,7 @@ class TapActivity : Activity() {
         val config = WidgetStore(this).load(id)
         val action = config.shortcut
         if (config.tapAction == TapAction.NEXT) {
-            PhotoWidget.showNext(this, id)
+            PhotoWidget.showNextLater(applicationContext, id)
             return
         }
         // ยังไม่ได้ตั้ง shortcut ก็เปิดหน้าตั้งค่า

@@ -67,7 +67,11 @@ private fun launcherApps(context: Context): List<AppEntry> {
 /** อ่านเบอร์จากรายชื่อที่ผู้ใช้เลือก (ได้สิทธิ์ชั่วคราวเฉพาะรายการนั้น) */
 private fun readContact(context: Context, uri: Uri): Shortcut? =
     context.contentResolver.query(uri, arrayOf(Phone.NUMBER, Phone.DISPLAY_NAME), null, null, null)
-        ?.use { if (it.moveToFirst()) Shortcut(ActionType.DIAL, it.getString(0), it.getString(1) ?: "") else null }
+        ?.use {
+            if (!it.moveToFirst()) return@use null
+            val number = it.getString(0) ?: return@use null
+            Shortcut(ActionType.DIAL, number, it.getString(1) ?: "")
+        }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

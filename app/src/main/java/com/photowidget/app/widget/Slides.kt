@@ -8,6 +8,7 @@ import com.photowidget.app.data.Aspect
 import com.photowidget.app.data.ImageStore
 import com.photowidget.app.data.Photo
 import com.photowidget.app.data.WidgetConfig
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -20,6 +21,11 @@ private const val MAX_EDGE = 900
  */
 private const val BITMAP_BUDGET_SCREENS = 1.2
 
+/** ถอดรหัสและวาดรูปหลายใบพร้อมกัน เพื่อลดเวลารีเฟรชหลังบันทึกและเปลี่ยนขนาด */
+private val renderPool = Executors.newFixedThreadPool(
+    Runtime.getRuntime().availableProcessors().coerceIn(2, 4),
+)
+
 /**
  * วาดรูปทุกใบเป็น view ลูกของ ViewFlipper โดยตรง ไม่ผ่าน adapter/RemoteViewsService
  * เพราะ launcher ของ HyperOS 4 วาดรายการจาก adapter ไม่ได้ (ค้างรูปเก่า หรือขึ้นว่างทั้งที่มีรูป)
@@ -30,7 +36,7 @@ fun photoSlides(
     id: Int,
     config: WidgetConfig,
     photos: List<Photo>,
-    click: (position: Int) -> PendingIntent,
+    click: PendingIntent,
 ): List<RemoteViews> {
     val density = context.resources.displayMetrics.density
 
@@ -41,21 +47,27 @@ fun photoSlides(
     val outWidth = slideWidth(context, target, fitDp * density, photos.size)
     val pxPerDp = outWidth / fitDp
     val cornerPx = if (config.aspect == Aspect.CIRCLE) outWidth / 2f else config.cornerDp * pxPerDp
+    val borderPx = config.borderDp * pxPerDp
 
     val images = ImageStore(context)
-    return photos.mapIndexed { position, photo ->
-        val item = RemoteViews(context.packageName, R.layout.widget_item)
-        images.load(photo.file, MAX_EDGE)?.let { source ->
-            item.setImageViewBitmap(
-                R.id.photo,
-                renderPhoto(
-                    source, photo, target, outWidth,
-                    cornerPx, config.borderDp * pxPerDp, config.borderColor,
-                ),
-            )
+    fun buildSlide(photo: Photo): RemoteViews? {
+        val source = images.loadForCrop(photo.file, target, outWidth, photo.zoom) ?: return null
+        val rendered = try {
+            renderPhoto(source, photo, target, outWidth, cornerPx, borderPx, config.borderColor)
+        } finally {
+            source.recycle()
         }
-        item.setOnClickPendingIntent(R.id.photo, click(position))
-        item
+        return RemoteViews(context.packageName, R.layout.widget_item).apply {
+            setImageViewBitmap(R.id.photo, rendered)
+            setOnClickPendingIntent(R.id.photo, click)
+        }
+    }
+
+    return if (photos.size <= 1) {
+        photos.mapNotNull(::buildSlide)
+    } else {
+        val futures = photos.map { photo -> renderPool.submit<RemoteViews?> { buildSlide(photo) } }
+        futures.mapNotNull { it.get() }
     }
 }
 

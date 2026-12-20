@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.util.UUID
+import kotlin.math.ceil
 
 /** เก็บสำเนารูปแบบย่อไว้ในพื้นที่ของแอป รูปจึงยังอยู่แม้ต้นฉบับถูกลบ */
 class ImageStore(private val context: Context) {
@@ -43,8 +44,25 @@ class ImageStore(private val context: Context) {
         val path = file(name).path
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val options = BitmapFactory.Options().apply {
             inSampleSize = sampleSize(maxOf(bounds.outWidth, bounds.outHeight), maxPx)
+        }
+        return BitmapFactory.decodeFile(path, options)
+    }
+
+    /**
+     * โหลดรูปโดยเลือก inSampleSize ให้ยังมีความละเอียดพอสำหรับ crop ลงกรอบ (outWidth × outWidth/ratio)
+     * ตามค่า [zoom] — ลดจำนวน pixel ที่ต้องถอดรหัสโดยไม่ลดคุณภาพของรูปผลลัพธ์
+     */
+    fun loadForCrop(name: String, ratio: Float, outWidth: Int, zoom: Float): Bitmap? {
+        val path = file(name).path
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val targetLongEdge = cropTargetLongEdge(bounds.outWidth, bounds.outHeight, ratio, outWidth, zoom)
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize(maxOf(bounds.outWidth, bounds.outHeight), targetLongEdge)
         }
         return BitmapFactory.decodeFile(path, options)
     }
@@ -71,4 +89,21 @@ class ImageStore(private val context: Context) {
     private companion object {
         const val STORE_PX = 1600
     }
+}
+
+/** ด้านยาวขั้นต่ำ (px) ที่รูปต้นฉบับต้องมีเพื่อให้ crop แล้วไม่เสียความคมชัด */
+internal fun cropTargetLongEdge(
+    srcWidth: Int,
+    srcHeight: Int,
+    ratio: Float,
+    outWidth: Int,
+    zoom: Float,
+): Int {
+    val srcW = srcWidth.toFloat()
+    val srcH = srcHeight.toFloat()
+    val outHeight = outWidth / ratio
+    val z = zoom.coerceIn(1f, MAX_ZOOM)
+    val wide = srcW / srcH > ratio
+    val scale = (if (wide) outHeight / srcH else outWidth / srcW) * z
+    return ceil(maxOf(srcW, srcH) * scale).toInt().coerceAtLeast(1)
 }

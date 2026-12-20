@@ -71,18 +71,25 @@ abstract class PhotoWidget : AppWidgetProvider() {
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
-        val store = WidgetStore(context)
+        val app = context.applicationContext
+        val store = WidgetStore(app)
+        val removedFiles = mutableListOf<String>()
         ids.forEach { id ->
-            ImageStore(context).delete(store.load(id).photos.map { it.file })
+            cancelNudge(id)
+            settleGeneration.remove(id)
+            removedFiles += store.load(id).photos.map { it.file }
             store.delete(id)
-            positions(context).edit().remove(id.toString()).apply()
+            positions(app).edit().remove(id.toString()).apply()
         }
+        if (removedFiles.isNotEmpty()) deleteFilesLater(app, removedFiles)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_NEXT) return super.onReceive(context, intent)
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
-        if (id != 0) showNext(context, id)
+        if (id == 0) return
+        val pending = goAsync()
+        showNextLater(context, id) { pending.finish() }
     }
 
     companion object {
@@ -92,16 +99,79 @@ abstract class PhotoWidget : AppWidgetProvider() {
         private const val SETTLE_MS = 400L
         /** รอให้ launcher วาดเสร็จก่อนส่งคำสั่งให้เริ่มสลับ (หน่วย ms) */
         private const val NUDGE_MS = 500L
+        /** รอให้หน้าตั้งค่าปิดและ launcher กลับสู่ resumed ก่อนส่ง update กัน HyperOS 4 กักไว้ใน visibility merge window */
+        private const val AFTER_CLOSE_MS = 150L
         private val settleHandler = Handler(Looper.getMainLooper())
         private val settleGeneration = mutableMapOf<Int, Int>()
+        private val nudgeLock = Any()
+        private val nudgeRunnables = mutableMapOf<Int, Runnable>()
 
         /** วาดวิดเจ็ตทีละงานตามลำดับ ไม่ให้ผลของการวาดครั้งก่อนมาทับครั้งหลัง */
         private val worker = Executors.newSingleThreadExecutor()
+
+        private fun cancelNudge(id: Int) {
+            synchronized(nudgeLock) {
+                nudgeRunnables.remove(id)?.let { settleHandler.removeCallbacks(it) }
+            }
+        }
+
+        private fun scheduleNudge(id: Int, manager: AppWidgetManager, nudge: RemoteViews) {
+            synchronized(nudgeLock) {
+                nudgeRunnables.remove(id)?.let { settleHandler.removeCallbacks(it) }
+                lateinit var task: Runnable
+                task = Runnable {
+                    val active = synchronized(nudgeLock) {
+                        if (nudgeRunnables[id] === task) {
+                            nudgeRunnables.remove(id)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (active) manager.partiallyUpdateAppWidget(id, nudge)
+                }
+                nudgeRunnables[id] = task
+                settleHandler.postDelayed(task, NUDGE_MS)
+            }
+        }
 
         /** อัปเดตในเบื้องหลัง สำหรับเรียกจากหน้าจอ เพราะการวาดรูปหลายใบใช้เวลา */
         fun updateLater(context: Context, id: Int) {
             val app = context.applicationContext
             worker.execute { update(app, id) }
+        }
+
+        /** อัปเดตวิดเจ็ตก่อน แล้วค่อยลบไฟล์รูปที่เลิกใช้ เพื่อไม่บล็อก main thread และไม่ลบชนงานวาดที่ค้างอยู่ */
+        fun updateThenDelete(
+            context: Context,
+            id: Int,
+            unusedFiles: List<String>,
+            afterClose: Boolean = false,
+        ) {
+            val app = context.applicationContext
+            val run = {
+                worker.execute {
+                    update(app, id)
+                    if (unusedFiles.isNotEmpty()) ImageStore(app).delete(unusedFiles)
+                }
+            }
+            if (afterClose) {
+                /*
+                 * บน HyperOS 4 ถ้า updateAppWidget ไปถึงก่อน launcher เข้า AppLifecycleState.resumed
+                 * จะถูกกักใน "visibility merge window" นาน ~1.35 วิ รอให้ [IdleFlush] ปล่อย
+                 * แต่ถ้าไปถึงหลัง resumed จะถูก apply ทันทีภายใน ~15-25 ms (ทันก่อนแอนิเมชันปิดหน้าจบ ~350 ms)
+                 */
+                settleHandler.postDelayed(run, AFTER_CLOSE_MS)
+            } else {
+                run()
+            }
+        }
+
+        /** ลบไฟล์รูปในเบื้องหลังตามลำดับหลังงานวาดที่ค้างอยู่ */
+        fun deleteFilesLater(context: Context, files: List<String>) {
+            if (files.isEmpty()) return
+            val app = context.applicationContext
+            worker.execute { ImageStore(app).delete(files) }
         }
 
         fun layoutFor(config: WidgetConfig): Int {
@@ -121,19 +191,48 @@ abstract class PhotoWidget : AppWidgetProvider() {
          * ส่ง click ของรูปเก่ามาหลังวนครบรอบ ทำให้แตะแล้ววนอยู่แค่ 2 รูป
          */
         fun showNext(context: Context, id: Int) {
-            val config = WidgetStore(context).load(id)
+            cancelNudge(id)
+            val app = context.applicationContext
+            val config = WidgetStore(app).load(id)
             if (config.photos.size < 2) return
-            val next = (shownPhoto(context, id) + 1) % config.photos.size
-            setShownPhoto(context, id, next)
+            val next = (shownPhoto(app, id) + 1) % config.photos.size
+            setShownPhoto(app, id, next)
             if (!flips(config)) {
                 // แบบไม่สลับเองมีรูปเดียวในวิดเจ็ต จึงวาดรูปถัดไปใหม่ทั้งหมด
-                update(context, id)
+                update(app, id)
                 return
             }
             // ระบุรูปแบบตายตัว กันไม่ให้ launcher ที่ apply คำสั่งเดิมซ้ำเลื่อนรูปเกิน
-            val views = RemoteViews(context.packageName, layoutFor(config))
+            val views = RemoteViews(app.packageName, layoutFor(config))
             views.setDisplayedChild(R.id.flipper, next)
-            AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, views)
+            AppWidgetManager.getInstance(app).partiallyUpdateAppWidget(id, views)
+        }
+
+        /** เลื่อนรูปโดยไม่บล็อก main thread และไม่ชนกับคิววาดของ worker */
+        fun showNextLater(context: Context, id: Int, onDone: (() -> Unit)? = null) {
+            cancelNudge(id)
+            val app = context.applicationContext
+            val config = WidgetStore(app).load(id)
+            if (config.photos.size < 2) {
+                onDone?.invoke()
+                return
+            }
+            if (!flips(config)) {
+                worker.execute {
+                    try {
+                        showNext(app, id)
+                    } finally {
+                        onDone?.invoke()
+                    }
+                }
+                return
+            }
+            val next = (shownPhoto(app, id) + 1) % config.photos.size
+            setShownPhoto(app, id, next)
+            val views = RemoteViews(app.packageName, layoutFor(config))
+            views.setDisplayedChild(R.id.flipper, next)
+            AppWidgetManager.getInstance(app).partiallyUpdateAppWidget(id, views)
+            onDone?.invoke()
         }
 
         private fun flips(config: WidgetConfig) = layoutFor(config) != R.layout.widget_manual
@@ -148,23 +247,28 @@ abstract class PhotoWidget : AppWidgetProvider() {
         }
 
         fun update(context: Context, id: Int) {
-            if (!isOurWidget(context, id)) return
-            val manager = AppWidgetManager.getInstance(context)
-            manager.updateAppWidget(id, buildViews(context, id))
-            val config = WidgetStore(context).load(id)
+            val app = context.applicationContext
+            if (!isOurWidget(app, id)) return
+            cancelNudge(id)
+            val config = WidgetStore(app).load(id)
+            val manager = AppWidgetManager.getInstance(app)
+            manager.updateAppWidget(id, buildViews(app, id, config))
             if (config.photos.size < 2 || !flips(config)) return
             /*
              * launcher ของ HyperOS 4 ใช้ ViewFlipper ตัวเดิมต่อ ถ้าเดิมไม่สลับเอง ก็จะยังไม่สลับ
              * จนกว่าจะได้คำสั่งแบบเดียวกับการแตะ จึงส่งคำสั่งนั้นตามไปหลังวาดเสร็จ
              */
-            val nudge = RemoteViews(context.packageName, layoutFor(config))
+            val nudge = RemoteViews(app.packageName, layoutFor(config))
             nudge.setDisplayedChild(R.id.flipper, 0)
-            settleHandler.postDelayed({ manager.partiallyUpdateAppWidget(id, nudge) }, NUDGE_MS)
+            scheduleNudge(id, manager, nudge)
         }
 
         /** หน้าตาทั้งหมดของวิดเจ็ต: รูปทุกใบอยู่ใน RemoteViews เดียว */
-        fun buildViews(context: Context, id: Int): RemoteViews {
-            val config = WidgetStore(context).load(id)
+        fun buildViews(
+            context: Context,
+            id: Int,
+            config: WidgetConfig = WidgetStore(context).load(id),
+        ): RemoteViews {
             if (config.photos.isEmpty()) {
                 val views = RemoteViews(context.packageName, R.layout.widget_empty)
                 views.setOnClickPendingIntent(R.id.root, editIntent(context, id))
@@ -187,14 +291,14 @@ abstract class PhotoWidget : AppWidgetProvider() {
                 views.setInt(R.id.flipper, "setFlipInterval", Int.MAX_VALUE)
                 listOf(ordered[shownPhoto(context, id) % ordered.size])
             }
+            // สร้าง PendingIntent ครั้งเดียวต่อการอัปเดต ลด Binder IPC ที่ซ้ำกัน
             // shortcut ผ่าน TapActivity ซึ่งรับมือกรณีแอปปลายทางถูกลบไปแล้ว
-            val slides = photoSlides(context, id, config, photos) { _ ->
-                when (config.tapAction) {
-                    TapAction.SHORTCUT -> tapIntent(context, id)
-                    TapAction.EDIT -> editIntent(context, id)
-                    TapAction.NEXT -> nextIntent(context, id)
-                }
+            val click = when (config.tapAction) {
+                TapAction.SHORTCUT -> tapIntent(context, id)
+                TapAction.EDIT -> editIntent(context, id)
+                TapAction.NEXT -> nextIntent(context, id)
             }
+            val slides = photoSlides(context, id, config, photos, click)
             views.removeAllViews(R.id.flipper)
             slides.forEach { views.addView(R.id.flipper, it) }
             return views
