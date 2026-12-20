@@ -282,6 +282,28 @@ class WidgetTest {
         assertEquals(1, renderedBitmaps(id).size)
     }
 
+    /** แบบไม่สลับเองไม่สุ่มลำดับ แม้เคยเปิดสุ่มไว้: แตะแล้วเรียงตามที่จัดไว้ และวาดใหม่แล้วรูปไม่เปลี่ยน */
+    @Test
+    fun manualWidgetIgnoresShuffle() {
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE, Color.BLACK, Color.WHITE, Color.YELLOW)
+        colors.forEachIndexed { i, color -> writePhoto("$i.png", color) }
+        val id = placeWidget()
+        val photos = List(colors.size) { Photo("$it.png") }
+        WidgetStore(context).save(id, WidgetConfig(photos = photos, intervalSec = 0, shuffle = true))
+        PhotoWidget.update(context, id)
+        fun shownColor() = renderedBitmaps(id).single().let { it.getPixel(it.width / 2, it.height / 2) }
+
+        assertEquals(colors.first(), shownColor())
+        val shown = List(colors.size + 1) {
+            PhotoWidget.showNext(context, id)
+            shownColor()
+        }
+        assertEquals(colors.drop(1) + colors.take(2), shown)
+        // วาดใหม่ตอน resize ต้องคงรูปเดิมไว้
+        PhotoWidget.update(context, id)
+        assertEquals(shown.last(), shownColor())
+    }
+
     @Test
     fun tappingAnyPhotoRunsTheWidgetShortcut() {
         val id = placeWidget()
@@ -310,11 +332,12 @@ class WidgetTest {
         }
     }
 
-    private fun writePhoto(name: String) {
+    private fun writePhoto(name: String, color: Int = Color.GREEN) {
         val dir = File(context.filesDir, "photos").apply { mkdirs() }
         val source = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
-        source.eraseColor(Color.GREEN)
-        File(dir, name).outputStream().use { source.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        source.eraseColor(color)
+        val format = if (name.endsWith(".png")) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+        File(dir, name).outputStream().use { source.compress(format, 90, it) }
     }
 
     private fun placeWidget(): Int {

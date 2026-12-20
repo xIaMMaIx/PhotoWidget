@@ -222,12 +222,15 @@ private fun ConfigureScreen(
                     config.intervalSec,
                 ) { value -> model.update { it.copy(intervalSec = value) } }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("สุ่มลำดับรูป", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    Switch(
-                        checked = config.shuffle,
-                        onCheckedChange = { on -> model.update { it.copy(shuffle = on) } },
-                    )
+                // แบบไม่สลับเองไม่สุ่มลำดับ
+                if (config.intervalSec != 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("สุ่มลำดับรูป", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Switch(
+                            checked = config.shuffle,
+                            onCheckedChange = { on -> model.update { it.copy(shuffle = on) } },
+                        )
+                    }
                 }
 
                 Section("เมื่อแตะวิดเจ็ต")

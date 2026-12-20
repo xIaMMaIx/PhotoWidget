@@ -172,7 +172,8 @@ abstract class PhotoWidget : AppWidgetProvider() {
             }
 
             val views = RemoteViews(context.packageName, layoutFor(config))
-            val ordered = if (config.shuffle) config.photos.shuffled() else config.photos
+            // แบบไม่สลับเองวาดใหม่ทุกครั้งที่แตะ ถ้าสุ่มด้วยจะได้รูปซ้ำและวนไม่ครบ จึงไม่สุ่ม
+            val ordered = if (config.shuffle && flips(config)) config.photos.shuffled() else config.photos
             /*
              * launcher ของ HyperOS 4 อาจใช้ ViewFlipper ตัวเดิมต่อตอนเปลี่ยน layout และ RemoteViews
              * สั่งหยุดสลับไม่ได้ จึงตั้งช่วงเวลาเองทุกครั้ง และแบบไม่สลับเองใส่แค่รูปที่แสดงอยู่รูปเดียว

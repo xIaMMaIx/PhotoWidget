@@ -57,4 +57,4 @@
 
 ## เทคโนโลยี
 
-Kotlin, Jetpack Compose (Material 3) สำหรับหน้าตั้งค่า และ `RemoteViews` + `AdapterViewFlipper` สำหรับตัววิดเจ็ต
+Kotlin, Jetpack Compose (Material 3) สำหรับหน้าตั้งค่า และ `RemoteViews` + `ViewFlipper` สำหรับตัววิดเจ็ต
