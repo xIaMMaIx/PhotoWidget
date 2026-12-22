@@ -135,10 +135,69 @@ class WidgetTest {
                 Photo("b.jpg"),
             ),
             intervalSec = 60, cornerDp = 8, borderDp = 4,
-            borderColor = Color.BLACK, tapAction = TapAction.SHORTCUT, aspect = Aspect.PORTRAIT, shuffle = true,
+            borderColor = Color.BLACK, paddingDp = 12,
+            tapAction = TapAction.SHORTCUT, aspect = Aspect.PORTRAIT, shuffle = true,
             shortcut = Shortcut(ActionType.APP, "com.x", "X"),
         )
         assertEquals(config, WidgetConfig.fromJson(config.toJson()))
+    }
+
+    @Test
+    fun copyStyleCopiesOnlyAppearanceAndInterval() {
+        val source = WidgetConfig(
+            photos = listOf(Photo("src.jpg")),
+            aspect = Aspect.CIRCLE,
+            cornerDp = 28,
+            borderDp = 6,
+            borderColor = Color.MAGENTA,
+            paddingDp = 14,
+            intervalSec = 30,
+            shuffle = true,
+            tapAction = TapAction.SHORTCUT,
+            shortcut = Shortcut(ActionType.LINK, "https://a.example", "A"),
+        )
+        val target = WidgetConfig(
+            photos = listOf(Photo("dst1.jpg"), Photo("dst2.jpg")),
+            aspect = Aspect.FILL,
+            cornerDp = 8,
+            borderDp = 0,
+            borderColor = Color.WHITE,
+            paddingDp = 0,
+            intervalSec = 0,
+            shuffle = false,
+            tapAction = TapAction.EDIT,
+            shortcut = Shortcut(ActionType.DIAL, "0812345678", "Mom"),
+        )
+        val copied = target.copyStyleFrom(source)
+        assertEquals(Aspect.CIRCLE, copied.aspect)
+        assertEquals(28, copied.cornerDp)
+        assertEquals(6, copied.borderDp)
+        assertEquals(Color.MAGENTA, copied.borderColor)
+        assertEquals(14, copied.paddingDp)
+        assertEquals(30, copied.intervalSec)
+        assertEquals(target.photos, copied.photos)
+        assertEquals(target.shuffle, copied.shuffle)
+        assertEquals(target.tapAction, copied.tapAction)
+        assertEquals(target.shortcut, copied.shortcut)
+    }
+
+    @Test
+    fun paddingShrinksSlideAndAppliesViewPadding() {
+        writePhoto("a.jpg")
+        val id = placeWidget()
+        AppWidgetManager.getInstance(context).updateAppWidgetOptions(id, Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
+        })
+        WidgetStore(context).save(id, WidgetConfig(photos = listOf(Photo("a.jpg")), paddingDp = 0))
+        val unpadded = renderedBitmaps(id).single()
+
+        WidgetStore(context).save(id, WidgetConfig(photos = listOf(Photo("a.jpg")), paddingDp = 20))
+        val root = PhotoWidget.buildViews(context, id).apply(context, FrameLayout(context))
+        val photoView = root.findViewById<ViewFlipper>(R.id.flipper).getChildAt(0).findViewById<ImageView>(R.id.photo)
+        val padded = (photoView.drawable as BitmapDrawable).bitmap
+        assertTrue(padded.width < unpadded.width)
+        assertTrue(photoView.paddingLeft > 0 && photoView.paddingTop > 0)
     }
 
     /** RemoteViews รับเฉพาะ view บางชนิด ลอง inflate จริงทุก layout */
@@ -267,7 +326,9 @@ class WidgetTest {
     @Test
     fun configFromVersion1StillLoads() {
         val old = """{"intervalSec":15,"cornerDp":16,"borderDp":0,"borderColor":-1,"tapAction":"NEXT","photos":[]}"""
-        assertEquals(Aspect.FILL, WidgetConfig.fromJson(old).aspect)
+        val loaded = WidgetConfig.fromJson(old)
+        assertEquals(Aspect.FILL, loaded.aspect)
+        assertEquals(0, loaded.paddingDp)
     }
 
     /** เวอร์ชันก่อนผูก shortcut กับรูป: ย้ายมาเป็นของทั้งวิดเจ็ต */
