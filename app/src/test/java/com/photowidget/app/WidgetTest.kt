@@ -87,6 +87,40 @@ class WidgetTest {
         assertEquals(Color.RED, out.getPixel(100, 150))
     }
 
+    /** โหมดพอดีกรอบ (FIT) ต้องแสดงรูปเต็มใบไว้กลางกรอบและเติมพื้นหลังเบลอเต็มกรอบ (ไม่ใช้ RenderScript) */
+    @Test
+    fun fitWithBlurShowsFullImageAndStaysWithinMemoryLimit() {
+        // รูปแนวนอนมีแถบสีน้ำเงินขอบซ้าย-ขวา และสีแดงตรงกลาง ถ้าถูก crop จะหาย
+        val wide = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+        wide.eraseColor(Color.RED)
+        for (x in 0 until 20) {
+            for (y in 0 until 200) {
+                wide.setPixel(x, y, Color.BLUE)
+                wide.setPixel(399 - x, y, Color.BLUE)
+            }
+        }
+        val out = renderPhoto(wide, Photo("x"), 1f, 200, 0f, 0f, Color.WHITE, fitWithBlur = true)
+        assertEquals(200, out.width)
+        assertEquals(200, out.height)
+        // ขอบซ้ายและขวาของรูปเต็มใบยังอยู่ (ไม่โดน crop ทิ้ง)
+        assertEquals(Color.BLUE, out.getPixel(4, 100))
+        assertEquals(Color.BLUE, out.getPixel(195, 100))
+        // พื้นหลังด้านบนและล่างไม่โปร่งใส
+        assertEquals(255, Color.alpha(out.getPixel(100, 10)))
+        assertEquals(255, Color.alpha(out.getPixel(100, 190)))
+
+        // 15 รูปโหมด FIT ต้องไม่เกินเพดานหน่วยความจำของวิดเจ็ต
+        writePhoto("fit.jpg")
+        val id = placeWidget()
+        val many = List(15) { Photo("fit.jpg") }
+        WidgetStore(context).save(id, WidgetConfig(photos = many, aspect = Aspect.FIT))
+        val bitmaps = renderedBitmaps(id)
+        assertEquals(15, bitmaps.size)
+        val screen = context.resources.displayMetrics
+        val limit = screen.widthPixels.toLong() * screen.heightPixels * 4 * 3 / 2
+        assertTrue(bitmaps.sumOf { it.byteCount.toLong() } <= limit)
+    }
+
     @Test
     fun viewModelTracksUnsavedChanges() {
         val id = placeWidget()

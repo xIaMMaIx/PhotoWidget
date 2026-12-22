@@ -3,6 +3,7 @@ package com.photowidget.app.ui
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -48,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
 import com.photowidget.app.data.Photo
 import com.photowidget.app.data.cropRect
+import com.photowidget.app.widget.blurredCover
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -135,6 +140,7 @@ internal fun BorderColorPicker(
     previewShape: Shape,
     borderDp: Int,
     paddingDp: Int = 0,
+    fitWithBlur: Boolean = false,
     onChange: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -198,20 +204,32 @@ internal fun BorderColorPicker(
                     ) {
                         var mod = Modifier.aspectRatio(previewRatio).clip(previewShape).checkerboard()
                         if (borderDp > 0) mod = mod.border(borderDp.dp, Color(draft), previewShape)
-                        Canvas(mod) {
-                            val w = previewBitmap.width.toFloat()
-                            val h = previewBitmap.height.toFloat()
-                            val crop = cropRect(w, h, previewRatio, previewPhoto.focusX, previewPhoto.focusY, previewPhoto.zoom)
-                            val srcLeft = crop.left.roundToInt().coerceIn(0, maxOf(0, previewBitmap.width - 1))
-                            val srcTop = crop.top.roundToInt().coerceIn(0, maxOf(0, previewBitmap.height - 1))
-                            val srcWidth = crop.width.roundToInt().coerceIn(1, previewBitmap.width - srcLeft)
-                            val srcHeight = crop.height.roundToInt().coerceIn(1, previewBitmap.height - srcTop)
-                            drawImage(
-                                previewBitmap,
-                                srcOffset = IntOffset(srcLeft, srcTop),
-                                srcSize = IntSize(srcWidth, srcHeight),
-                                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                            )
+                        if (fitWithBlur) {
+                            val bg = remember(previewBitmap, previewRatio) {
+                                val h = 120
+                                val w = (h * previewRatio).roundToInt().coerceAtLeast(1)
+                                blurredCover(previewBitmap.asAndroidBitmap(), w, h).asImageBitmap()
+                            }
+                            Box(mod, contentAlignment = Alignment.Center) {
+                                Image(bg, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                Image(previewBitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                            }
+                        } else {
+                            Canvas(mod) {
+                                val w = previewBitmap.width.toFloat()
+                                val h = previewBitmap.height.toFloat()
+                                val crop = cropRect(w, h, previewRatio, previewPhoto.focusX, previewPhoto.focusY, previewPhoto.zoom)
+                                val srcLeft = crop.left.roundToInt().coerceIn(0, maxOf(0, previewBitmap.width - 1))
+                                val srcTop = crop.top.roundToInt().coerceIn(0, maxOf(0, previewBitmap.height - 1))
+                                val srcWidth = crop.width.roundToInt().coerceIn(1, previewBitmap.width - srcLeft)
+                                val srcHeight = crop.height.roundToInt().coerceIn(1, previewBitmap.height - srcTop)
+                                drawImage(
+                                    previewBitmap,
+                                    srcOffset = IntOffset(srcLeft, srcTop),
+                                    srcSize = IntSize(srcWidth, srcHeight),
+                                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                                )
+                            }
                         }
                     }
                 }

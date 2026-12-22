@@ -67,6 +67,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -85,6 +87,7 @@ import com.photowidget.app.data.Photo
 import com.photowidget.app.data.TapAction
 import com.photowidget.app.data.cropRect
 import com.photowidget.app.widget.WidgetBox
+import com.photowidget.app.widget.blurredCover
 import com.photowidget.app.widget.isOurWidget
 import com.photowidget.app.widget.widgetBox
 import kotlin.math.roundToInt
@@ -203,6 +206,7 @@ private fun ConfigureScreen(
                         CropEditor(
                             bitmap, photo, ratio, shape,
                             config.borderDp, config.borderColor,
+                            fitWithBlur = config.aspect == Aspect.FIT,
                         ) { changed -> model.editSelected { changed } }
                     }
                     model.importing -> CircularProgressIndicator()
@@ -245,9 +249,11 @@ private fun ConfigureScreen(
                                     onClick = { model.moveSelected(1) },
                                     enabled = model.selected < count - 1 && !model.importing,
                                 ) { Text("เลื่อน ▶") }
-                                TextButton(onClick = {
-                                    model.editSelected { it.copy(focusX = .5f, focusY = .5f, zoom = 1f) }
-                                }) { Text("รีเซ็ตกรอบ") }
+                                if (config.aspect != Aspect.FIT) {
+                                    TextButton(onClick = {
+                                        model.editSelected { it.copy(focusX = .5f, focusY = .5f, zoom = 1f) }
+                                    }) { Text("รีเซ็ตกรอบ") }
+                                }
                                 TextButton(onClick = model::removeSelected, enabled = !model.importing) {
                                     Text("ลบรูป")
                                 }
@@ -287,6 +293,7 @@ private fun ConfigureScreen(
                                 previewShape = shape,
                                 borderDp = config.borderDp,
                                 paddingDp = config.paddingDp,
+                                fitWithBlur = config.aspect == Aspect.FIT,
                             ) { color -> model.update { it.copy(borderColor = color) } }
                         }
                         Section("ระยะขอบ ${config.paddingDp} dp")
@@ -441,6 +448,7 @@ private fun CropEditor(
     shape: Shape,
     borderDp: Int,
     borderColor: Int,
+    fitWithBlur: Boolean,
     onChange: (Photo) -> Unit,
 ) {
     val current by rememberUpdatedState(photo)
@@ -450,6 +458,19 @@ private fun CropEditor(
 
     var modifier = Modifier.aspectRatio(ratio).clip(shape).checkerboard()
     if (borderDp > 0) modifier = modifier.border(borderDp.dp, Color(borderColor), shape)
+
+    if (fitWithBlur) {
+        val bg = remember(bitmap, ratio) {
+            val h = 240
+            val w = (h * ratio).roundToInt().coerceAtLeast(1)
+            blurredCover(bitmap.asAndroidBitmap(), w, h).asImageBitmap()
+        }
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Image(bg, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        }
+        return
+    }
 
     Canvas(
         modifier.pointerInput(bitmap, ratio) {
