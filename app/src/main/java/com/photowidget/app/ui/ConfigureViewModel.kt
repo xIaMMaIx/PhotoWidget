@@ -32,6 +32,8 @@ class ConfigureViewModel(app: Application) : AndroidViewModel(app) {
 
     var config by mutableStateOf(WidgetConfig())
         private set
+    val originalBorderColor: Int
+        get() = original.borderColor
     val hasUnsavedChanges: Boolean
         get() = config != original || importedCount > 0
     var selected by mutableIntStateOf(0)
@@ -109,10 +111,11 @@ class ConfigureViewModel(app: Application) : AndroidViewModel(app) {
         // shortcut ที่ยังกรอกไม่ครบถือว่าไม่ได้ตั้ง
         if (config.shortcut?.value?.isBlank() == true) config = config.copy(shortcut = null)
         store.save(widgetId, config)
+        val app = getApplication<Application>()
+        if (config.borderDp > 0) RecentBorderColors.record(app, config.borderColor)
         val used = config.photos.map { it.file }.toSet()
         val unused = (original.photos.map { it.file } + imported).filter { it !in used }
         saved = true
-        val app = getApplication<Application>()
         // ถ้าแก้แค่ shortcut (โดยไม่ได้เปลี่ยนโหมดการแตะ) ไม่ต้องวาดวิดเจ็ตใหม่ เพราะ TapActivity อ่านค่าจาก store เอง
         // แต่ถ้ากดบันทึกโดยไม่แก้อะไรเลยให้วาดใหม่ตามเดิม เผื่อใช้กู้ตอน launcher ค้างภาพเก่า
         val onlyShortcutChanged = shared.isEmpty() &&

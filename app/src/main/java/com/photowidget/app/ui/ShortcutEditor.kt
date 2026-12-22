@@ -85,7 +85,10 @@ fun ShortcutEditor(action: Shortcut?, onChange: (Shortcut) -> Unit) {
         if (picked != null) onChange(picked.copy(type = action?.type ?: ActionType.DIAL))
     }
 
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
         ActionType.entries.forEach { type ->
             FilterChip(
                 selected = action?.type == type,

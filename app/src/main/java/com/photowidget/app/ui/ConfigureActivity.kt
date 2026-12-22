@@ -145,7 +145,7 @@ class ConfigureActivity : ComponentActivity() {
     }
 }
 
-private val TABS = listOf("รูป", "หน้าตา", "การแตะ")
+private val TABS = listOf("รูป", "หน้าตา", "เส้นขอบ", "การแตะ")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -184,14 +184,14 @@ private fun ConfigureScreen(
             Button(
                 onClick = onSave,
                 enabled = count > 0 && !model.importing,
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
             ) { Text("บันทึก") }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             val photo = config.photos.getOrNull(model.selected)
             Box(
-                Modifier.fillMaxWidth().height(250.dp).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().height(260.dp).padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 val bitmap = photo?.let { model.bitmaps[it.file] }
@@ -225,8 +225,8 @@ private fun ConfigureScreen(
             }
 
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 when (selectedTab) {
                     0 -> {
@@ -273,36 +273,35 @@ private fun ConfigureScreen(
                                 value = config.cornerDp.toFloat(),
                                 onValueChange = { v -> model.update { it.copy(cornerDp = v.roundToInt()) } },
                                 valueRange = 0f..48f,
+                                modifier = Modifier.height(32.dp),
                             )
-                        }
-                        Section("ความหนาขอบ ${config.borderDp}")
-                        Slider(
-                            value = config.borderDp.toFloat(),
-                            onValueChange = { v -> model.update { it.copy(borderDp = v.roundToInt()) } },
-                            valueRange = 0f..12f,
-                        )
-                        if (config.borderDp > 0) {
-                            Section("สีขอบ")
-                            val selectedPhoto = config.photos.getOrNull(model.selected)
-                            val selectedBitmap = selectedPhoto?.let { model.bitmaps[it.file] }
-                            BorderColorPicker(
-                                color = config.borderColor,
-                                previewBitmap = selectedBitmap,
-                                previewPhoto = selectedPhoto,
-                                previewRatio = ratio,
-                                previewShape = shape,
-                                borderDp = config.borderDp,
-                                paddingDp = config.paddingDp,
-                                outerRatio = box.ratio,
-                                fitWithBlur = config.aspect == Aspect.FIT,
-                            ) { color -> model.update { it.copy(borderColor = color) } }
                         }
                         Section("ระยะขอบ ${config.paddingDp} dp")
                         Slider(
                             value = config.paddingDp.toFloat(),
                             onValueChange = { v -> model.update { it.copy(paddingDp = v.roundToInt()) } },
                             valueRange = 0f..24f,
+                            modifier = Modifier.height(32.dp),
                         )
+                    }
+
+                    2 -> {
+                        val selectedPhoto = config.photos.getOrNull(model.selected)
+                        val selectedBitmap = selectedPhoto?.let { model.bitmaps[it.file] }
+                        BorderColorEditor(
+                            color = config.borderColor,
+                            originalColor = model.originalBorderColor,
+                            borderDp = config.borderDp,
+                            previewBitmap = selectedBitmap,
+                            onBorderDpChange = { width -> model.update { it.copy(borderDp = width) } },
+                        ) { color ->
+                            model.update {
+                                it.copy(
+                                    borderColor = color,
+                                    borderDp = if (it.borderDp == 0) 4 else it.borderDp,
+                                )
+                            }
+                        }
                     }
 
                     else -> {
@@ -428,13 +427,16 @@ private fun ThumbnailStrip(
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = MaterialTheme.typography.titleSmall)
+    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> Choices(options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
         options.forEach { (value, label) ->
             FilterChip(selected = value == current, onClick = { onPick(value) }, label = { Text(label) })
         }
