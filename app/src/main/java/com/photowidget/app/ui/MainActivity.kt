@@ -8,7 +8,10 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -43,6 +46,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -56,7 +60,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.lifecycleScope
+import com.photowidget.app.data.BackupManager
 import com.photowidget.app.data.ImageStore
+import com.photowidget.app.data.ImportedBackup
 import com.photowidget.app.data.WidgetStore
 import com.photowidget.app.widget.PhotoWidget
 import com.photowidget.app.widget.widgetComponent
@@ -126,6 +132,59 @@ private fun ComponentActivity.MainScreen(mode: ThemeMode, onMode: (ThemeMode) ->
     var widgets by remember { mutableStateOf(emptyList<PlacedWidget>()) }
     var menuForId by remember { mutableStateOf<Int?>(null) }
     var copyFromId by remember { mutableStateOf<Int?>(null) }
+    var pendingBackup by remember { mutableStateOf<ImportedBackup?>(null) }
+    var backupBusy by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        backupBusy = true
+        lifecycleScope.launch {
+            val ids = placedWidgets(applicationContext).map { it.id }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        BackupManager.exportBackup(applicationContext, out, ids)
+                    } ?: error("cannot open output stream")
+                }
+            }
+            backupBusy = false
+            val msg = result.fold(
+                onSuccess = { "สำรอง $it วิดเจ็ตแล้ว" },
+                onFailure = { "สำรองไม่สำเร็จ: ${it.message}" },
+            )
+            Toast.makeText(this@MainScreen, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        backupBusy = true
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        BackupManager.readBackup(applicationContext, input)
+                    } ?: error("cannot open input stream")
+                }
+            }
+            backupBusy = false
+            result.fold(
+                onSuccess = { backup ->
+                    if (backup.widgets.isEmpty()) {
+                        BackupManager.discard(backup)
+                        Toast.makeText(this@MainScreen, "ไฟล์สำรองไม่มีวิดเจ็ต", Toast.LENGTH_SHORT).show()
+                    } else {
+                        widgets = placedWidgets(this@MainScreen)
+                        pendingBackup = backup
+                    }
+                },
+                onFailure = {
+                    Toast.makeText(this@MainScreen, "นำเข้าไม่สำเร็จ: ${it.message}", Toast.LENGTH_LONG).show()
+                },
+            )
+        }
+    }
+
     LifecycleResumeEffect(Unit) {
         widgets = placedWidgets(this@MainScreen)
         onPauseOrDispose {}
@@ -182,7 +241,117 @@ private fun ComponentActivity.MainScreen(mode: ThemeMode, onMode: (ThemeMode) ->
                     }
                 }
             }
+            item {
+                Heading("สำรองและกู้คืน")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        enabled = !backupBusy && widgets.isNotEmpty(),
+                        onClick = { exportLauncher.launch("photowidget-backup.zip") },
+                    ) { Text("สำรองข้อมูล (.zip)") }
+                    OutlinedButton(
+                        enabled = !backupBusy,
+                        onClick = { importLauncher.launch(arrayOf("application/zip")) },
+                    ) { Text("กู้คืนข้อมูล") }
+                }
+                Text(
+                    "สำรองข้ามเครื่องและข้ามคีย์เซ็นแอปได้ หลังนำเข้าจะให้จับคู่กับวิดเจ็ตที่วางอยู่บนหน้าจอ",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
         }
+    }
+
+    pendingBackup?.let { backup ->
+        val mapping = remember(backup) {
+            mutableStateMapOf<Int, Int>().apply {
+                widgets.forEachIndexed { idx, w ->
+                    if (idx < backup.widgets.size) put(w.id, idx)
+                }
+            }
+        }
+        var pickerForTarget by remember(backup) { mutableStateOf<Int?>(null) }
+        AlertDialog(
+            onDismissRequest = {
+                BackupManager.discard(backup)
+                pendingBackup = null
+            },
+            title = { Text("จับคู่วิดเจ็ตที่นำเข้า") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (widgets.isEmpty()) {
+                        Text("ยังไม่มีวิดเจ็ตบนหน้าจอ กรุณาวางวิดเจ็ต Photo Widget ก่อนแล้วกู้คืนอีกครั้ง")
+                    } else {
+                        Text(
+                            "พบ ${backup.widgets.size} ชุดการตั้งค่า เลือกชุดที่จะใส่ให้แต่ละวิดเจ็ตบนหน้าจอ",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        widgets.forEach { target ->
+                            val pickedIndex = mapping[target.id]
+                            val picked = pickedIndex?.let { backup.widgets.getOrNull(it) }
+                            Box {
+                                OutlinedButton(
+                                    onClick = { pickerForTarget = target.id },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    val targetLabel = "วิดเจ็ต #${target.id} (${target.count} รูป)"
+                                    val pickedLabel = picked?.let {
+                                        "ชุด ${pickedIndex + 1}: ${it.config.photos.size} รูป (${it.config.aspect.label})"
+                                    } ?: "ข้าม"
+                                    Text("$targetLabel ← $pickedLabel")
+                                }
+                                DropdownMenu(
+                                    expanded = pickerForTarget == target.id,
+                                    onDismissRequest = { pickerForTarget = null },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("ข้าม") },
+                                        onClick = {
+                                            mapping.remove(target.id)
+                                            pickerForTarget = null
+                                        },
+                                    )
+                                    backup.widgets.forEachIndexed { idx, item ->
+                                        DropdownMenuItem(
+                                            text = { Text("ชุด ${idx + 1}: ${item.config.photos.size} รูป · ${item.config.aspect.label}") },
+                                            onClick = {
+                                                mapping[target.id] = idx
+                                                pickerForTarget = null
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = mapping.isNotEmpty() && !backupBusy,
+                    onClick = {
+                        val chosen = mapping.toMap()
+                        pendingBackup = null
+                        backupBusy = true
+                        lifecycleScope.launch {
+                            val count = withContext(Dispatchers.IO) {
+                                BackupManager.applyMapping(applicationContext, backup, chosen)
+                            }
+                            backupBusy = false
+                            widgets = placedWidgets(this@MainScreen)
+                            Toast.makeText(this@MainScreen, "กู้คืน $count วิดเจ็ตแล้ว", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                ) { Text("กู้คืน") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    BackupManager.discard(backup)
+                    pendingBackup = null
+                }) { Text("ยกเลิก") }
+            },
+        )
     }
 
     copyFromId?.let { sourceId ->

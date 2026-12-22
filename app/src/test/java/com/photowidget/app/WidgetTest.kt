@@ -35,6 +35,7 @@ import com.photowidget.app.widget.WidgetBox
 import com.photowidget.app.widget.pickSize
 import android.util.SizeF
 import com.photowidget.app.data.Aspect
+import com.photowidget.app.data.BackupManager
 import com.photowidget.app.data.ImageStore
 import com.photowidget.app.data.addSharedPhotos
 import com.photowidget.app.data.cropTargetLongEdge
@@ -591,6 +592,85 @@ class WidgetTest {
             assertNull(view.findViewById<ViewFlipper>(R.id.flipper))
             assertEquals(0, PhotoWidget.slideCount(context, id))
         }
+    }
+
+    /** สำรองและกู้คืนไฟล์ .zip ต้องครบทั้งรูปและค่า และจับคู่ไปยังเลข id ใหม่ได้ */
+    @Test
+    fun backupExportImportRoundTripAndMapping() {
+        writePhoto("pic1.jpg", Color.RED)
+        writePhoto("pic2.png", Color.argb(128, 0, 255, 0))
+        val originalId = placeWidget()
+        val originalConfig = WidgetConfig(
+            photos = listOf(Photo("pic1.jpg", 0.3f, 0.7f, 1.5f), Photo("pic2.png")),
+            intervalSec = 30,
+            cornerDp = 20,
+            borderDp = 4,
+            borderColor = Color.CYAN,
+            paddingDp = 10,
+            aspect = Aspect.FIT,
+            shuffle = true,
+            tapAction = TapAction.SHORTCUT,
+            shortcut = Shortcut(ActionType.LINK, "https://example.com", "Ex"),
+        )
+        WidgetStore(context).save(originalId, originalConfig)
+
+        val zipBytes = ByteArrayOutputStream().also { out ->
+            assertEquals(1, BackupManager.exportBackup(context, out, listOf(originalId)))
+        }.toByteArray()
+
+        val imported = BackupManager.readBackup(context, ByteArrayInputStream(zipBytes))
+        assertEquals(1, imported.widgets.size)
+        assertEquals(originalId, imported.widgets[0].originalId)
+        assertEquals(originalConfig, imported.widgets[0].config)
+
+        val newId = 99
+        shadowOf(AppWidgetManager.getInstance(context)).addBoundWidget(
+            newId,
+            AppWidgetProviderInfo().apply { provider = widgetComponent(context) },
+        )
+        assertEquals(1, BackupManager.applyMapping(context, imported, mapOf(newId to 0)))
+        val restored = WidgetStore(context).load(newId)
+        assertEquals(originalConfig.copy(photos = restored.photos), restored)
+        assertEquals(2, restored.photos.size)
+        assertTrue(restored.photos[0].file.endsWith(".jpg"))
+        assertTrue(restored.photos[1].file.endsWith(".png"))
+        assertTrue(ImageStore(context).isReadable(restored.photos[0].file))
+        assertTrue(ImageStore(context).isReadable(restored.photos[1].file))
+        // ไฟล์รูปของวิดเจ็ตใหม่ต้องไม่ทับชื่อเดิม
+        assertTrue(restored.photos[0].file != "pic1.jpg")
+    }
+
+    /** ไฟล์สำรองที่พยายาม zip slip หรือเกินขนาดจำกัดต้องถูกปฏิเสธ */
+    @Test
+    fun backupRejectsZipSlipAndOversize() {
+        assertNull(BackupManager.safePhotoName("photos/../evil.jpg"))
+        assertNull(BackupManager.safePhotoName("photos/sub/evil.jpg"))
+        assertNull(BackupManager.safePhotoName("other/a.jpg"))
+        assertEquals("abc-123.png", BackupManager.safePhotoName("photos/abc-123.png"))
+
+        val slipZip = ByteArrayOutputStream().also { out ->
+            java.util.zip.ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("photos/../evil.jpg"))
+                zip.write("bad".toByteArray())
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        val slipFailed = runCatching {
+            BackupManager.readBackup(context, ByteArrayInputStream(slipZip))
+        }.isFailure
+        assertTrue(slipFailed)
+
+        val bigZip = ByteArrayOutputStream().also { out ->
+            java.util.zip.ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("photos/big.jpg"))
+                zip.write(ByteArray(2048))
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        val sizeFailed = runCatching {
+            BackupManager.readBackup(context, ByteArrayInputStream(bigZip), maxFileBytes = 1024L)
+        }.isFailure
+        assertTrue(sizeFailed)
     }
 
     @Test
