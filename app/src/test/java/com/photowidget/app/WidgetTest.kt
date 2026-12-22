@@ -20,6 +20,7 @@ import com.photowidget.app.data.Shortcut
 import com.photowidget.app.data.ActionType
 import com.photowidget.app.ui.TapActivity
 import com.photowidget.app.ui.ConfigureActivity
+import com.photowidget.app.ui.ConfigureViewModel
 import com.photowidget.app.ui.RecentBorderColors
 import com.photowidget.app.ui.addRecentColor
 import com.photowidget.app.ui.cleanHex
@@ -84,6 +85,20 @@ class WidgetTest {
         assertEquals(0, Color.alpha(out.getPixel(0, 0)))
         assertEquals(Color.BLUE, out.getPixel(100, 3))
         assertEquals(Color.RED, out.getPixel(100, 150))
+    }
+
+    @Test
+    fun viewModelTracksUnsavedChanges() {
+        val id = placeWidget()
+        val initial = WidgetConfig(photos = listOf(Photo("a.jpg")), cornerDp = 12)
+        WidgetStore(context).save(id, initial)
+        val model = ConfigureViewModel(context)
+        model.start(id)
+        assertTrue(!model.hasUnsavedChanges)
+        model.update { it.copy(cornerDp = 24) }
+        assertTrue(model.hasUnsavedChanges)
+        model.update { it.copy(cornerDp = 12) }
+        assertTrue(!model.hasUnsavedChanges)
     }
 
     @Test

@@ -27,10 +27,13 @@ class ConfigureViewModel(app: Application) : AndroidViewModel(app) {
     private var widgetId = 0
     private var original = WidgetConfig()
     private val imported = mutableSetOf<String>()
+    private var importedCount by mutableIntStateOf(0)
     private var saved = false
 
     var config by mutableStateOf(WidgetConfig())
         private set
+    val hasUnsavedChanges: Boolean
+        get() = config != original || importedCount > 0
     var selected by mutableIntStateOf(0)
     var importing by mutableStateOf(false)
         private set
@@ -63,6 +66,7 @@ class ConfigureViewModel(app: Application) : AndroidViewModel(app) {
                     continue
                 }
                 imported += name
+                importedCount = imported.size
                 loadBitmap(name)
                 config = config.copy(photos = config.photos + Photo(name))
             }

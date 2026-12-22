@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
@@ -36,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,8 +52,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,11 +92,39 @@ class ConfigureActivity : ComponentActivity() {
         }
         model.start(id)
         setContent {
+            var confirmExit by remember { mutableStateOf(false) }
+            val saveAndClose = {
+                model.save()
+                setResult(RESULT_OK, result)
+                finish()
+            }
+            BackHandler(enabled = model.hasUnsavedChanges) { confirmExit = true }
             AppTheme(ThemePrefs.load(this)) {
-                ConfigureScreen(model, id) {
-                    model.save()
-                    setResult(RESULT_OK, result)
-                    finish()
+                ConfigureScreen(model, id, saveAndClose)
+                if (confirmExit) {
+                    AlertDialog(
+                        onDismissRequest = { confirmExit = false },
+                        title = { Text("ยังไม่ได้บันทึกการแก้ไข") },
+                        text = { Text("ต้องการบันทึกก่อนออกหรือไม่") },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    confirmExit = false
+                                    saveAndClose()
+                                },
+                                enabled = model.config.photos.isNotEmpty() && !model.importing,
+                            ) { Text("บันทึก") }
+                        },
+                        dismissButton = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { confirmExit = false }) { Text("แก้ต่อ") }
+                                TextButton(onClick = {
+                                    confirmExit = false
+                                    finish()
+                                }) { Text("ไม่บันทึก") }
+                            }
+                        },
+                    )
                 }
             }
         }
