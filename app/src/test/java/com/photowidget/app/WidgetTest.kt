@@ -20,6 +20,8 @@ import com.photowidget.app.data.Shortcut
 import com.photowidget.app.data.ActionType
 import com.photowidget.app.ui.TapActivity
 import com.photowidget.app.ui.ConfigureActivity
+import com.photowidget.app.ui.RecentBorderColors
+import com.photowidget.app.ui.addRecentColor
 import com.photowidget.app.ui.cleanHex
 import com.photowidget.app.ui.hexText
 import com.photowidget.app.ui.parseHex
@@ -90,6 +92,24 @@ class WidgetTest {
         assertEquals(0xFFFF8800.toInt(), parseHex("FF8800"))
         assertEquals("00000A", hexText(0xFF00000A.toInt()))
         assertNull(parseHex("FF8"))
+    }
+
+    @Test
+    fun recentBorderColorsDedupeAndCapAtSix() {
+        var list = emptyList<Int>()
+        for (i in 1..8) list = addRecentColor(list, 0xFF000000.toInt() or i)
+        assertEquals(6, list.size)
+        assertEquals(0xFF000008.toInt(), list.first())
+        // เลือกสีที่มีอยู่แล้ว ต้องเลื่อนขึ้นมาหน้าสุดโดยไม่ซ้ำ
+        list = addRecentColor(list, 0xFF000004.toInt())
+        assertEquals(6, list.size)
+        assertEquals(0xFF000004.toInt(), list.first())
+        assertEquals(list.distinct(), list)
+
+        RecentBorderColors.record(context, Color.RED)
+        RecentBorderColors.record(context, Color.BLUE)
+        RecentBorderColors.record(context, Color.RED)
+        assertEquals(listOf(Color.RED, Color.BLUE), RecentBorderColors.load(context))
     }
 
     @Test

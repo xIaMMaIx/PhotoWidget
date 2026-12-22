@@ -260,9 +260,17 @@ private fun ConfigureScreen(
                     valueRange = 0f..12f,
                 )
                 if (config.borderDp > 0) {
-                    BorderColorPicker(config.borderColor) { color ->
-                        model.update { it.copy(borderColor = color) }
-                    }
+                    val selectedPhoto = config.photos.getOrNull(model.selected)
+                    val selectedBitmap = selectedPhoto?.let { model.bitmaps[it.file] }
+                    val shape = if (config.aspect == Aspect.CIRCLE) CircleShape else RoundedCornerShape(config.cornerDp.dp)
+                    BorderColorPicker(
+                        color = config.borderColor,
+                        previewBitmap = selectedBitmap,
+                        previewPhoto = selectedPhoto,
+                        previewRatio = ratio,
+                        previewShape = shape,
+                        borderDp = config.borderDp,
+                    ) { color -> model.update { it.copy(borderColor = color) } }
                 }
             }
         }
