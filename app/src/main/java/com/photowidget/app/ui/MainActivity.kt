@@ -35,18 +35,24 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.lifecycleScope
 import com.photowidget.app.data.ImageStore
 import com.photowidget.app.data.WidgetStore
 import com.photowidget.app.widget.widgetComponent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal data class PlacedWidget(val id: Int, val aspect: String, val count: Int, val cover: String?)
 
@@ -74,7 +80,9 @@ private fun pin(context: Context) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ImageStore(this).deleteOrphans(WidgetStore(this).referencedFiles())
+        lifecycleScope.launch(Dispatchers.IO) {
+            ImageStore(applicationContext).deleteOrphans(WidgetStore(applicationContext).referencedFiles())
+        }
         setContent {
             var mode by remember { mutableStateOf(ThemePrefs.load(this)) }
             AppTheme(mode) {
@@ -141,14 +149,19 @@ private fun Heading(text: String) {
 
 @Composable
 internal fun ComponentActivity.WidgetRow(widget: PlacedWidget, onClick: () -> Unit) {
-    val cover = remember(widget.cover) {
-        widget.cover?.let { ImageStore(this).load(it, 200)?.asImageBitmap() }
+    val cover by produceState<ImageBitmap?>(null, widget.cover) {
+        value = widget.cover?.let { name ->
+            withContext(Dispatchers.IO) {
+                ImageStore(applicationContext).load(name, 200)?.asImageBitmap()
+            }
+        }
     }
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val box = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
-            if (cover != null) {
-                Image(cover, null, box, contentScale = ContentScale.Crop)
+            val image = cover
+            if (image != null) {
+                Image(image, null, box, contentScale = ContentScale.Crop)
             } else {
                 Box(box.background(MaterialTheme.colorScheme.surface))
             }

@@ -195,17 +195,20 @@ private fun ConfigureScreen(
                 }
                 if (count > 0) {
                     FlowRow {
-                        TextButton(onClick = { model.moveSelected(-1) }, enabled = model.selected > 0) {
-                            Text("◀ เลื่อน")
-                        }
+                        TextButton(
+                            onClick = { model.moveSelected(-1) },
+                            enabled = model.selected > 0 && !model.importing,
+                        ) { Text("◀ เลื่อน") }
                         TextButton(
                             onClick = { model.moveSelected(1) },
-                            enabled = model.selected < count - 1,
+                            enabled = model.selected < count - 1 && !model.importing,
                         ) { Text("เลื่อน ▶") }
                         TextButton(onClick = {
                             model.editSelected { it.copy(focusX = .5f, focusY = .5f, zoom = 1f) }
                         }) { Text("รีเซ็ตกรอบ") }
-                        TextButton(onClick = model::removeSelected) { Text("ลบรูป") }
+                        TextButton(onClick = model::removeSelected, enabled = !model.importing) {
+                            Text("ลบรูป")
+                        }
                     }
                 }
                 HorizontalDivider()
@@ -320,10 +323,14 @@ private fun CropEditor(
         },
     ) {
         val crop = cropRect(width, height, ratio, photo.focusX, photo.focusY, photo.zoom)
+        val srcLeft = crop.left.roundToInt().coerceIn(0, maxOf(0, bitmap.width - 1))
+        val srcTop = crop.top.roundToInt().coerceIn(0, maxOf(0, bitmap.height - 1))
+        val srcWidth = crop.width.roundToInt().coerceIn(1, bitmap.width - srcLeft)
+        val srcHeight = crop.height.roundToInt().coerceIn(1, bitmap.height - srcTop)
         drawImage(
             bitmap,
-            srcOffset = IntOffset(crop.left.roundToInt(), crop.top.roundToInt()),
-            srcSize = IntSize(crop.width.roundToInt(), crop.height.roundToInt()),
+            srcOffset = IntOffset(srcLeft, srcTop),
+            srcSize = IntSize(srcWidth, srcHeight),
             dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
         )
     }

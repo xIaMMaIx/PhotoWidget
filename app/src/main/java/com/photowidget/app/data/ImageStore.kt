@@ -36,9 +36,21 @@ class ImageStore(private val context: Context) {
 
         dir.mkdirs()
         val name = "${UUID.randomUUID()}.jpg"
-        file(name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        try {
+            file(name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        } finally {
+            if (bitmap !== decoded) decoded.recycle()
+            bitmap.recycle()
+        }
         name
     }.getOrNull()
+
+    /** true ถ้าไฟล์ยังมีอยู่และอ่านขนาดรูปได้ */
+    fun isReadable(name: String): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file(name).path, bounds)
+        return bounds.outWidth > 0 && bounds.outHeight > 0
+    }
 
     fun load(name: String, maxPx: Int): Bitmap? {
         val path = file(name).path

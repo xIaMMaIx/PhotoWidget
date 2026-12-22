@@ -79,7 +79,7 @@ abstract class PhotoWidget : AppWidgetProvider() {
             settleGeneration.remove(id)
             removedFiles += store.load(id).photos.map { it.file }
             store.delete(id)
-            positions(app).edit().remove(id.toString()).apply()
+            positions(app).edit().remove(id.toString()).remove(countKey(id)).apply()
         }
         if (removedFiles.isNotEmpty()) deleteFilesLater(app, removedFiles)
     }
@@ -194,18 +194,8 @@ abstract class PhotoWidget : AppWidgetProvider() {
             cancelNudge(id)
             val app = context.applicationContext
             val config = WidgetStore(app).load(id)
-            if (config.photos.size < 2) return
-            val next = (shownPhoto(app, id) + 1) % config.photos.size
-            setShownPhoto(app, id, next)
-            if (!flips(config)) {
-                // แบบไม่สลับเองมีรูปเดียวในวิดเจ็ต จึงวาดรูปถัดไปใหม่ทั้งหมด
-                update(app, id)
-                return
-            }
-            // ระบุรูปแบบตายตัว กันไม่ให้ launcher ที่ apply คำสั่งเดิมซ้ำเลื่อนรูปเกิน
-            val views = RemoteViews(app.packageName, layoutFor(config))
-            views.setDisplayedChild(R.id.flipper, next)
-            AppWidgetManager.getInstance(app).partiallyUpdateAppWidget(id, views)
+            if (config.photos.isEmpty()) return
+            if (flips(config)) advanceFlipping(app, id, config) else advanceManual(app, id, config)
         }
 
         /** เลื่อนรูปโดยไม่บล็อก main thread และไม่ชนกับคิววาดของ worker */
@@ -213,29 +203,53 @@ abstract class PhotoWidget : AppWidgetProvider() {
             cancelNudge(id)
             val app = context.applicationContext
             val config = WidgetStore(app).load(id)
-            if (config.photos.size < 2) {
+            if (config.photos.isEmpty()) {
                 onDone?.invoke()
                 return
             }
-            if (!flips(config)) {
-                worker.execute {
-                    try {
-                        showNext(app, id)
-                    } finally {
-                        onDone?.invoke()
-                    }
-                }
+            if (flips(config)) {
+                advanceFlipping(app, id, config)
+                onDone?.invoke()
                 return
             }
-            val next = (shownPhoto(app, id) + 1) % config.photos.size
+            worker.execute {
+                try {
+                    advanceManual(app, id, config)
+                } finally {
+                    onDone?.invoke()
+                }
+            }
+        }
+
+        private fun advanceFlipping(app: Context, id: Int, config: WidgetConfig) {
+            val count = slideCount(app, id).takeIf { it > 0 } ?: config.photos.size
+            if (count < 2) return
+            val next = (shownPhoto(app, id) + 1) % count
             setShownPhoto(app, id, next)
+            // ระบุรูปแบบตายตัว กันไม่ให้ launcher ที่ apply คำสั่งเดิมซ้ำเลื่อนรูปเกิน
             val views = RemoteViews(app.packageName, layoutFor(config))
             views.setDisplayedChild(R.id.flipper, next)
             AppWidgetManager.getInstance(app).partiallyUpdateAppWidget(id, views)
-            onDone?.invoke()
+        }
+
+        private fun advanceManual(app: Context, id: Int, config: WidgetConfig) {
+            val images = ImageStore(app)
+            val validCount = config.photos.count { images.isReadable(it.file) }
+            if (validCount == 0) {
+                setSlideCount(app, id, 0)
+                AppWidgetManager.getInstance(app).updateAppWidget(id, emptyViews(app, id))
+                return
+            }
+            if (validCount >= 2) {
+                setShownPhoto(app, id, (shownPhoto(app, id) + 1) % validCount)
+            }
+            // แบบไม่สลับเองมีรูปเดียวในวิดเจ็ต จึงวาดรูปถัดไปใหม่ทั้งหมด
+            update(app, id)
         }
 
         private fun flips(config: WidgetConfig) = layoutFor(config) != R.layout.widget_manual
+
+        private fun countKey(id: Int) = "count_$id"
 
         private fun positions(context: Context) =
             context.getSharedPreferences("shown_photo", Context.MODE_PRIVATE)
@@ -246,6 +260,17 @@ abstract class PhotoWidget : AppWidgetProvider() {
             positions(context).edit().putInt(id.toString(), position).apply()
         }
 
+        fun slideCount(context: Context, id: Int): Int = positions(context).getInt(countKey(id), 0)
+
+        private fun setSlideCount(context: Context, id: Int, count: Int) {
+            positions(context).edit().putInt(countKey(id), count).apply()
+        }
+
+        private fun emptyViews(context: Context, id: Int): RemoteViews =
+            RemoteViews(context.packageName, R.layout.widget_empty).apply {
+                setOnClickPendingIntent(R.id.root, editIntent(context, id))
+            }
+
         fun update(context: Context, id: Int) {
             val app = context.applicationContext
             if (!isOurWidget(app, id)) return
@@ -253,7 +278,7 @@ abstract class PhotoWidget : AppWidgetProvider() {
             val config = WidgetStore(app).load(id)
             val manager = AppWidgetManager.getInstance(app)
             manager.updateAppWidget(id, buildViews(app, id, config))
-            if (config.photos.size < 2 || !flips(config)) return
+            if (slideCount(app, id) < 2 || !flips(config)) return
             /*
              * launcher ของ HyperOS 4 ใช้ ViewFlipper ตัวเดิมต่อ ถ้าเดิมไม่สลับเอง ก็จะยังไม่สลับ
              * จนกว่าจะได้คำสั่งแบบเดียวกับการแตะ จึงส่งคำสั่งนั้นตามไปหลังวาดเสร็จ
@@ -270,27 +295,11 @@ abstract class PhotoWidget : AppWidgetProvider() {
             config: WidgetConfig = WidgetStore(context).load(id),
         ): RemoteViews {
             if (config.photos.isEmpty()) {
-                val views = RemoteViews(context.packageName, R.layout.widget_empty)
-                views.setOnClickPendingIntent(R.id.root, editIntent(context, id))
-                return views
+                setSlideCount(context, id, 0)
+                return emptyViews(context, id)
             }
 
             val views = RemoteViews(context.packageName, layoutFor(config))
-            // แบบไม่สลับเองวาดใหม่ทุกครั้งที่แตะ ถ้าสุ่มด้วยจะได้รูปซ้ำและวนไม่ครบ จึงไม่สุ่ม
-            val ordered = if (config.shuffle && flips(config)) config.photos.shuffled() else config.photos
-            /*
-             * launcher ของ HyperOS 4 อาจใช้ ViewFlipper ตัวเดิมต่อตอนเปลี่ยน layout และ RemoteViews
-             * สั่งหยุดสลับไม่ได้ จึงตั้งช่วงเวลาเองทุกครั้ง และแบบไม่สลับเองใส่แค่รูปที่แสดงอยู่รูปเดียว
-             */
-            val photos = if (flips(config)) {
-                // วาดใหม่ทั้งหมด ViewFlipper กลับไปเริ่มที่รูปแรก
-                setShownPhoto(context, id, 0)
-                views.setInt(R.id.flipper, "setFlipInterval", config.intervalSec * 1000)
-                ordered
-            } else {
-                views.setInt(R.id.flipper, "setFlipInterval", Int.MAX_VALUE)
-                listOf(ordered[shownPhoto(context, id) % ordered.size])
-            }
             // สร้าง PendingIntent ครั้งเดียวต่อการอัปเดต ลด Binder IPC ที่ซ้ำกัน
             // shortcut ผ่าน TapActivity ซึ่งรับมือกรณีแอปปลายทางถูกลบไปแล้ว
             val click = when (config.tapAction) {
@@ -298,7 +307,42 @@ abstract class PhotoWidget : AppWidgetProvider() {
                 TapAction.EDIT -> editIntent(context, id)
                 TapAction.NEXT -> nextIntent(context, id)
             }
-            val slides = photoSlides(context, id, config, photos, click)
+            /*
+             * launcher ของ HyperOS 4 อาจใช้ ViewFlipper ตัวเดิมต่อตอนเปลี่ยน layout และ RemoteViews
+             * สั่งหยุดสลับไม่ได้ จึงตั้งช่วงเวลาเองทุกครั้ง และแบบไม่สลับเองใส่แค่รูปที่แสดงอยู่รูปเดียว
+             */
+            val slides = if (flips(config)) {
+                val ordered = if (config.shuffle) config.photos.shuffled() else config.photos
+                val rendered = photoSlides(context, id, config, ordered, click)
+                if (rendered.isEmpty()) {
+                    setSlideCount(context, id, 0)
+                    return emptyViews(context, id)
+                }
+                // วาดใหม่ทั้งหมด ViewFlipper กลับไปเริ่มที่รูปแรก
+                setShownPhoto(context, id, 0)
+                setSlideCount(context, id, rendered.size)
+                val interval = if (rendered.size < 2) Int.MAX_VALUE else config.intervalSec * 1000
+                views.setInt(R.id.flipper, "setFlipInterval", interval)
+                rendered
+            } else {
+                // แบบไม่สลับเองวาดใหม่ทุกครั้งที่แตะ ถ้าสุ่มด้วยจะได้รูปซ้ำและวนไม่ครบ จึงไม่สุ่ม
+                val images = ImageStore(context)
+                val valid = config.photos.filter { images.isReadable(it.file) }
+                if (valid.isEmpty()) {
+                    setSlideCount(context, id, 0)
+                    return emptyViews(context, id)
+                }
+                val index = shownPhoto(context, id) % valid.size
+                setShownPhoto(context, id, index)
+                val rendered = photoSlides(context, id, config, listOf(valid[index]), click)
+                if (rendered.isEmpty()) {
+                    setSlideCount(context, id, 0)
+                    return emptyViews(context, id)
+                }
+                setSlideCount(context, id, valid.size)
+                views.setInt(R.id.flipper, "setFlipInterval", Int.MAX_VALUE)
+                rendered
+            }
             views.removeAllViews(R.id.flipper)
             slides.forEach { views.addView(R.id.flipper, it) }
             return views

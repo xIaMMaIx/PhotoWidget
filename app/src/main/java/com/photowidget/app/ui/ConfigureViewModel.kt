@@ -83,11 +83,13 @@ class ConfigureViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeSelected() {
+        if (importing) return
         config = config.copy(photos = config.photos.filterIndexed { i, _ -> i != selected })
         selected = selected.coerceIn(0, maxOf(0, config.photos.lastIndex))
     }
 
     fun moveSelected(step: Int) {
+        if (importing) return
         val target = selected + step
         if (target !in config.photos.indices) return
         val list = config.photos.toMutableList()
@@ -107,12 +109,13 @@ class ConfigureViewModel(app: Application) : AndroidViewModel(app) {
         val unused = (original.photos.map { it.file } + imported).filter { it !in used }
         saved = true
         val app = getApplication<Application>()
-        val changed = config != original || shared.isNotEmpty()
         // ถ้าแก้แค่ shortcut (โดยไม่ได้เปลี่ยนโหมดการแตะ) ไม่ต้องวาดวิดเจ็ตใหม่ เพราะ TapActivity อ่านค่าจาก store เอง
+        // แต่ถ้ากดบันทึกโดยไม่แก้อะไรเลยให้วาดใหม่ตามเดิม เผื่อใช้กู้ตอน launcher ค้างภาพเก่า
         val onlyShortcutChanged = shared.isEmpty() &&
+            config != original &&
             config.tapAction == original.tapAction &&
             config.copy(shortcut = original.shortcut) == original
-        if (changed && !onlyShortcutChanged) {
+        if (!onlyShortcutChanged) {
             PhotoWidget.updateThenDelete(app, widgetId, unused, afterClose = true)
         } else {
             PhotoWidget.deleteFilesLater(app, unused)

@@ -332,16 +332,60 @@ class WidgetTest {
         assertNull(store.load("missing.jpg", 300))
     }
 
-    /** ไฟล์รูปที่หายไปต้องถูกข้าม ไม่สร้างสไลด์ว่างใน ViewFlipper */
+    /** ไฟล์รูปที่หายไปต้องถูกข้าม ไม่สร้างสไลด์ว่าง และโหมดสลับเองต้องนับ/วนตรงกับรูปที่วาดได้จริง */
     @Test
     fun missingPhotoFileIsSkipped() {
-        writePhoto("exists.jpg")
+        writePhoto("a.jpg")
+        writePhoto("b.jpg")
         val id = placeWidget()
         WidgetStore(context).save(
             id,
-            WidgetConfig(photos = listOf(Photo("missing.jpg"), Photo("exists.jpg"))),
+            WidgetConfig(photos = listOf(Photo("a.jpg"), Photo("missing.jpg"), Photo("b.jpg")), intervalSec = 15),
         )
-        assertEquals(1, renderedBitmaps(id).size)
+        assertEquals(2, renderedBitmaps(id).size)
+        assertEquals(2, PhotoWidget.slideCount(context, id))
+        val shown = List(3) {
+            PhotoWidget.showNextLater(context, id)
+            PhotoWidget.shownPhoto(context, id)
+        }
+        assertEquals(listOf(1, 0, 1), shown)
+    }
+
+    /** โหมดไม่สลับเมื่อมีรูปหาย ต้องข้ามรูปที่หายและวนเฉพาะรูปที่เปิดได้จริง ไม่ขึ้นวิดเจ็ตว่าง */
+    @Test
+    fun missingPhotoInManualModeCyclesValidSlides() {
+        writePhoto("red.png", Color.RED)
+        writePhoto("blue.png", Color.BLUE)
+        val id = placeWidget()
+        WidgetStore(context).save(
+            id,
+            WidgetConfig(
+                photos = listOf(Photo("red.png"), Photo("missing.png"), Photo("blue.png")),
+                intervalSec = 0,
+            ),
+        )
+        fun shownColor() = renderedBitmaps(id).single().let { it.getPixel(it.width / 2, it.height / 2) }
+        assertEquals(Color.RED, shownColor())
+        assertEquals(2, PhotoWidget.slideCount(context, id))
+        PhotoWidget.showNext(context, id)
+        assertEquals(Color.BLUE, shownColor())
+        PhotoWidget.showNext(context, id)
+        assertEquals(Color.RED, shownColor())
+    }
+
+    /** ถ้ารูปหายหมดทั้งโหมดสลับเองและไม่สลับ ต้องแสดง widget_empty ที่แตะเปิดหน้าตั้งค่าได้ */
+    @Test
+    fun allMissingPhotosShowEmptyWidget() {
+        val id = placeWidget()
+        for (interval in listOf(0, 15)) {
+            WidgetStore(context).save(
+                id,
+                WidgetConfig(photos = listOf(Photo("gone1.jpg"), Photo("gone2.jpg")), intervalSec = interval),
+            )
+            val view = PhotoWidget.buildViews(context, id).apply(context, FrameLayout(context))
+            assertNull(view.findViewById<ViewFlipper>(R.id.flipper))
+            assertEquals(0, PhotoWidget.slideCount(context, id))
+        }
     }
 
     @Test
