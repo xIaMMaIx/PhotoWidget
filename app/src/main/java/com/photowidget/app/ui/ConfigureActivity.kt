@@ -293,6 +293,7 @@ private fun ConfigureScreen(
                                 previewShape = shape,
                                 borderDp = config.borderDp,
                                 paddingDp = config.paddingDp,
+                                outerRatio = box.ratio,
                                 fitWithBlur = config.aspect == Aspect.FIT,
                             ) { color -> model.update { it.copy(borderColor = color) } }
                         }
