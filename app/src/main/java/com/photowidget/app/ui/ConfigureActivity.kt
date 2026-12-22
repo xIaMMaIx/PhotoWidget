@@ -299,7 +299,7 @@ private fun CropEditor(
     val width = bitmap.width.toFloat()
     val height = bitmap.height.toFloat()
 
-    var modifier = Modifier.aspectRatio(ratio).clip(shape)
+    var modifier = Modifier.aspectRatio(ratio).clip(shape).checkerboard()
     if (borderDp > 0) modifier = modifier.border(borderDp.dp, Color(borderColor), shape)
 
     Canvas(

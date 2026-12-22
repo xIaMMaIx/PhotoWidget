@@ -306,6 +306,48 @@ class WidgetTest {
         assertEquals(shown.last(), shownColor())
     }
 
+    /** รูป PNG ที่มีส่วนใสและส่วนโปร่งแสงครึ่งหนึ่งต้องเก็บเป็น .png และคงค่า alpha ส่วนรูปทึบต้องเป็น .jpg */
+    @Test
+    fun transparentPngKeepsAlphaAndOpaqueSavesAsJpeg() {
+        val transparent = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
+        transparent.eraseColor(Color.TRANSPARENT)
+        for (x in 40 until 80) {
+            for (y in 0 until 120) transparent.setPixel(x, y, Color.argb(128, 255, 0, 0))
+        }
+        for (x in 80 until 120) {
+            for (y in 0 until 120) transparent.setPixel(x, y, Color.argb(255, 0, 255, 0))
+        }
+        val pngBytes = ByteArrayOutputStream().also {
+            transparent.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        val pngUri = Uri.parse("content://gallery/alpha.png")
+        shadowOf(context.contentResolver).registerInputStreamSupplier(pngUri) { ByteArrayInputStream(pngBytes) }
+
+        val opaque = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
+        opaque.eraseColor(Color.BLUE)
+        val opaquePngBytes = ByteArrayOutputStream().also {
+            opaque.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        val opaqueUri = Uri.parse("content://gallery/opaque.png")
+        shadowOf(context.contentResolver).registerInputStreamSupplier(opaqueUri) { ByteArrayInputStream(opaquePngBytes) }
+
+        val store = ImageStore(context)
+        val alphaName = store.import(pngUri)!!
+        val opaqueName = store.import(opaqueUri)!!
+        assertTrue(alphaName.endsWith(".png"))
+        assertTrue(opaqueName.endsWith(".jpg"))
+
+        val loaded = store.loadForCrop(alphaName, 1f, 120, 1f)!!
+        assertEquals(0, Color.alpha(loaded.getPixel(10, 60)))
+        assertEquals(128, Color.alpha(loaded.getPixel(60, 60)))
+        assertEquals(255, Color.alpha(loaded.getPixel(100, 60)))
+
+        val rendered = renderPhoto(loaded, Photo(alphaName), 1f, 120, 0f, 0f, Color.WHITE)
+        assertEquals(0, Color.alpha(rendered.getPixel(10, 60)))
+        assertEquals(128, Color.alpha(rendered.getPixel(60, 60)))
+        assertEquals(255, Color.alpha(rendered.getPixel(100, 60)))
+    }
+
     /** loadForCrop ต้องลดขนาด decode เมื่อรูปปลายทางเล็ก แต่ยังคงพิกเซลพอตามอัตราส่วนและ zoom */
     @Test
     fun loadForCropSubsamplesWithoutLosingDetail() {

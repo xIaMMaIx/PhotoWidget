@@ -35,15 +35,34 @@ class ImageStore(private val context: Context) {
         val bitmap = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
 
         dir.mkdirs()
-        val name = "${UUID.randomUUID()}.jpg"
+        val keepAlpha = hasTransparentPixel(bitmap)
+        val ext = if (keepAlpha) "png" else "jpg"
+        val format = if (keepAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+        val quality = if (keepAlpha) 100 else 90
+        val name = "${UUID.randomUUID()}.$ext"
         try {
-            file(name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            file(name).outputStream().use { bitmap.compress(format, quality, it) }
         } finally {
             if (bitmap !== decoded) decoded.recycle()
             bitmap.recycle()
         }
         name
     }.getOrNull()
+
+    /** เช็กจริงว่ามี pixel ที่ alpha < 255 หรือไม่ เพื่อไม่บันทึก PNG ที่ทึบทั้งใบให้เปลืองพื้นที่ */
+    private fun hasTransparentPixel(bitmap: Bitmap): Boolean {
+        if (!bitmap.hasAlpha()) return false
+        val w = bitmap.width
+        val h = bitmap.height
+        val row = IntArray(w)
+        for (y in 0 until h) {
+            bitmap.getPixels(row, 0, w, 0, y, w, 1)
+            for (pixel in row) {
+                if ((pixel ushr 24) < 255) return true
+            }
+        }
+        return false
+    }
 
     /** true ถ้าไฟล์ยังมีอยู่และอ่านขนาดรูปได้ */
     fun isReadable(name: String): Boolean {
