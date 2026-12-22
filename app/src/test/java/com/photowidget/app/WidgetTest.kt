@@ -373,6 +373,39 @@ class WidgetTest {
         assertEquals(Color.RED, shownColor())
     }
 
+    /** โหมดไม่สลับถ้ามีรูปที่เปิดได้ไม่ถึง 2 รูป และวิดเจ็ตไม่ได้ว่างอยู่ ต้องไม่เรียก update() ซ้ำ */
+    @Test
+    fun manualSingleValidPhotoSkipsRedundantUpdate() {
+        writePhoto("only.png", Color.RED)
+        val id = placeWidget()
+        WidgetStore(context).save(
+            id,
+            WidgetConfig(photos = listOf(Photo("only.png"), Photo("missing.png")), intervalSec = 0),
+        )
+        PhotoWidget.update(context, id)
+        assertEquals(1, PhotoWidget.slideCount(context, id))
+
+        val manager = AppWidgetManager.getInstance(context)
+        fun displayedColor(): Int {
+            val flipper = shadowOf(manager).getViewFor(id).findViewById<ViewFlipper>(R.id.flipper)
+            val bitmap = (flipper.getChildAt(0).findViewById<ImageView>(R.id.photo).drawable as BitmapDrawable).bitmap
+            return bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+        }
+        assertEquals(Color.RED, displayedColor())
+
+        // เขียนทับไฟล์ด้วยสีน้ำเงิน: ถ้า showNext ไม่เรียก update() ภาพที่แสดงอยู่ต้องยังเป็นสีแดง
+        writePhoto("only.png", Color.BLUE)
+        PhotoWidget.showNext(context, id)
+        assertEquals(Color.RED, displayedColor())
+
+        // ถ้าเดิมวิดเจ็ตว่างอยู่ (slideCount == 0) ต้องเรียก update() เพื่อวาดรูปที่เปิดได้ขึ้นมา
+        context.getSharedPreferences("shown_photo", android.content.Context.MODE_PRIVATE)
+            .edit().putInt("count_$id", 0).commit()
+        PhotoWidget.showNext(context, id)
+        assertEquals(Color.BLUE, displayedColor())
+        assertEquals(1, PhotoWidget.slideCount(context, id))
+    }
+
     /** ถ้ารูปหายหมดทั้งโหมดสลับเองและไม่สลับ ต้องแสดง widget_empty ที่แตะเปิดหน้าตั้งค่าได้ */
     @Test
     fun allMissingPhotosShowEmptyWidget() {

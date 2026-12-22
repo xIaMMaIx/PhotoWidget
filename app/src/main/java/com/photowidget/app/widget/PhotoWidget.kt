@@ -240,9 +240,12 @@ abstract class PhotoWidget : AppWidgetProvider() {
                 AppWidgetManager.getInstance(app).updateAppWidget(id, emptyViews(app, id))
                 return
             }
-            if (validCount >= 2) {
-                setShownPhoto(app, id, (shownPhoto(app, id) + 1) % validCount)
+            if (validCount < 2) {
+                // ถ้าวิดเจ็ตมีรูปแสดงอยู่แล้ว (ไม่ได้ว่าง) ไม่ต้องวาดใหม่ซ้ำ
+                if (slideCount(app, id) == 0) update(app, id)
+                return
             }
+            setShownPhoto(app, id, (shownPhoto(app, id) + 1) % validCount)
             // แบบไม่สลับเองมีรูปเดียวในวิดเจ็ต จึงวาดรูปถัดไปใหม่ทั้งหมด
             update(app, id)
         }
