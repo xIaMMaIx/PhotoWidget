@@ -41,17 +41,29 @@ data class WidgetConfig(
     val cornerDp: Int = 16,
     val borderDp: Int = 0,
     val borderColor: Int = Color.WHITE,
+    val paddingDp: Int = 0,
     val tapAction: TapAction = TapAction.NEXT,
     val aspect: Aspect = Aspect.FILL,
     val shuffle: Boolean = false,
     /** ใช้เมื่อ [tapAction] เป็น SHORTCUT */
     val shortcut: Shortcut? = null,
 ) {
+    /** คัดลอกเฉพาะหน้าตาและเวลาสลับรูป ไม่แตะรูป, สุ่มลำดับ, โหมดการแตะ และ shortcut */
+    fun copyStyleFrom(source: WidgetConfig): WidgetConfig = copy(
+        aspect = source.aspect,
+        cornerDp = source.cornerDp,
+        borderDp = source.borderDp,
+        borderColor = source.borderColor,
+        paddingDp = source.paddingDp,
+        intervalSec = source.intervalSec,
+    )
+
     fun toJson(): String = JSONObject()
         .put("intervalSec", intervalSec)
         .put("cornerDp", cornerDp)
         .put("borderDp", borderDp)
         .put("borderColor", borderColor)
+        .put("paddingDp", paddingDp)
         .put("tapAction", tapAction.name)
         .put("aspect", aspect.name)
         .put("shuffle", shuffle)
@@ -88,6 +100,7 @@ data class WidgetConfig(
                 cornerDp = json.getInt("cornerDp"),
                 borderDp = json.getInt("borderDp"),
                 borderColor = json.getInt("borderColor"),
+                paddingDp = json.optInt("paddingDp", 0).coerceIn(0, 24),
                 tapAction = if (legacy != null) TapAction.SHORTCUT else TapAction.valueOf(json.getString("tapAction")),
                 // ค่าจากเวอร์ชันก่อนใช้ "fill" (false = ล็อกจัตุรัสสำหรับวิดเจ็ตที่ยังอยู่)
                 aspect = Aspect.entries.firstOrNull { it.name == json.optString("aspect") }

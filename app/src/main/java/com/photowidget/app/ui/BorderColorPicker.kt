@@ -134,6 +134,7 @@ internal fun BorderColorPicker(
     previewRatio: Float,
     previewShape: Shape,
     borderDp: Int,
+    paddingDp: Int = 0,
     onChange: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -191,7 +192,10 @@ internal fun BorderColorPicker(
                 Text("สีขอบ", style = MaterialTheme.typography.titleMedium)
 
                 if (previewBitmap != null && previewPhoto != null) {
-                    Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.fillMaxWidth().height(96.dp).padding((paddingDp / 2).dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         var mod = Modifier.aspectRatio(previewRatio).clip(previewShape).checkerboard()
                         if (borderDp > 0) mod = mod.border(borderDp.dp, Color(draft), previewShape)
                         Canvas(mod) {

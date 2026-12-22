@@ -40,14 +40,17 @@ fun photoSlides(
 ): List<RemoteViews> {
     val density = context.resources.displayMetrics.density
 
-    // โหมดเต็มวิดเจ็ตใช้อัตราส่วนของกรอบจริง จึง crop ใหม่ทุกครั้งที่ลากขยาย
+    // โหมดเต็มวิดเจ็ตใช้อัตราส่วนของกรอบจริงหลังหักระยะขอบ จึง crop ใหม่ทุกครั้งที่ลากขยายหรือปรับระยะขอบ
     val box = widgetBox(context, id) ?: WidgetBox(180f, 180f)
-    val target = config.aspect.ratio ?: box.ratio
-    val fitDp = minOf(box.width, box.height * target)
+    val padDp = config.paddingDp.coerceIn(0, 24).toFloat()
+    val innerBox = WidgetBox(maxOf(16f, box.width - padDp * 2f), maxOf(16f, box.height - padDp * 2f))
+    val target = config.aspect.ratio ?: innerBox.ratio
+    val fitDp = minOf(innerBox.width, innerBox.height * target)
     val outWidth = slideWidth(context, target, fitDp * density, photos.size)
     val pxPerDp = outWidth / fitDp
     val cornerPx = if (config.aspect == Aspect.CIRCLE) outWidth / 2f else config.cornerDp * pxPerDp
     val borderPx = config.borderDp * pxPerDp
+    val padPx = (padDp * density).roundToInt()
 
     val images = ImageStore(context)
     fun buildSlide(photo: Photo): RemoteViews? {
@@ -59,6 +62,7 @@ fun photoSlides(
         }
         return RemoteViews(context.packageName, R.layout.widget_item).apply {
             setImageViewBitmap(R.id.photo, rendered)
+            if (padPx > 0) setViewPadding(R.id.photo, padPx, padPx, padPx, padPx)
             setOnClickPendingIntent(R.id.photo, click)
         }
     }

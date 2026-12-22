@@ -6,10 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,16 +27,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -49,6 +58,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.lifecycleScope
 import com.photowidget.app.data.ImageStore
 import com.photowidget.app.data.WidgetStore
+import com.photowidget.app.widget.PhotoWidget
 import com.photowidget.app.widget.widgetComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,6 +72,21 @@ internal fun placedWidgets(context: Context): List<PlacedWidget> {
         val config = store.load(id)
         PlacedWidget(id, config.aspect.label, config.photos.size, config.photos.firstOrNull()?.file)
     }
+}
+
+/** คัดลอกหน้าตาจาก [sourceId] ไปยังวิดเจ็ตปลายทางทุกตัว แล้ววาดปลายทางใหม่ */
+internal fun copyStyleToWidgets(context: Context, sourceId: Int, targetIds: List<Int>): Int {
+    val store = WidgetStore(context)
+    val source = store.load(sourceId)
+    var copied = 0
+    for (targetId in targetIds) {
+        if (targetId == sourceId) continue
+        val target = store.load(targetId)
+        store.save(targetId, target.copyStyleFrom(source))
+        PhotoWidget.updateLater(context, targetId)
+        copied++
+    }
+    return copied
 }
 
 private fun pin(context: Context) {
@@ -95,10 +120,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ComponentActivity.MainScreen(mode: ThemeMode, onMode: (ThemeMode) -> Unit) {
     var widgets by remember { mutableStateOf(emptyList<PlacedWidget>()) }
+    var menuForId by remember { mutableStateOf<Int?>(null) }
+    var copyFromId by remember { mutableStateOf<Int?>(null) }
     LifecycleResumeEffect(Unit) {
         widgets = placedWidgets(this@MainScreen)
         onPauseOrDispose {}
@@ -123,11 +150,28 @@ private fun ComponentActivity.MainScreen(mode: ThemeMode, onMode: (ThemeMode) ->
                 item { Text("ยังไม่มีวิดเจ็ตบนหน้าจอ") }
             }
             items(widgets, key = { it.id }) { widget ->
-                WidgetRow(widget) {
-                    startActivity(
-                        Intent(this@MainScreen, ConfigureActivity::class.java)
-                            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget.id),
-                    )
+                Box {
+                    WidgetRow(
+                        widget = widget,
+                        onLongClick = if (widgets.size > 1) { { menuForId = widget.id } } else null,
+                    ) {
+                        startActivity(
+                            Intent(this@MainScreen, ConfigureActivity::class.java)
+                                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget.id),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuForId == widget.id,
+                        onDismissRequest = { menuForId = null },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("คัดลอกหน้าตาไป...") },
+                            onClick = {
+                                menuForId = null
+                                copyFromId = widget.id
+                            },
+                        )
+                    }
                 }
             }
             item {
@@ -140,6 +184,61 @@ private fun ComponentActivity.MainScreen(mode: ThemeMode, onMode: (ThemeMode) ->
             }
         }
     }
+
+    copyFromId?.let { sourceId ->
+        val targets = widgets.filter { it.id != sourceId }
+        val checked = remember(sourceId) { mutableStateListOf<Int>() }
+        AlertDialog(
+            onDismissRequest = { copyFromId = null },
+            title = { Text("คัดลอกหน้าตาไปที่") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "จะคัดลอกกรอบรูป มุมโค้ง ขอบ สีขอบ ระยะขอบ และเวลาสลับรูป (ไม่คัดลอกรูปและ shortcut)",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    targets.forEach { target ->
+                        val isChecked = target.id in checked
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(onClick = {
+                                    if (isChecked) checked.remove(target.id) else checked.add(target.id)
+                                })
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = isChecked,
+                                onCheckedChange = { on ->
+                                    if (on) {
+                                        if (target.id !in checked) checked.add(target.id)
+                                    } else {
+                                        checked.remove(target.id)
+                                    }
+                                },
+                            )
+                            Text("${target.count} รูป · กรอบรูป: ${target.aspect}")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = checked.isNotEmpty(),
+                    onClick = {
+                        val n = copyStyleToWidgets(applicationContext, sourceId, checked.toList())
+                        widgets = placedWidgets(this@MainScreen)
+                        Toast.makeText(this@MainScreen, "คัดลอกไป $n วิดเจ็ตแล้ว", Toast.LENGTH_SHORT).show()
+                        copyFromId = null
+                    },
+                ) { Text("คัดลอก") }
+            },
+            dismissButton = {
+                TextButton(onClick = { copyFromId = null }) { Text("ยกเลิก") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -147,8 +246,13 @@ private fun Heading(text: String) {
     Text(text, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ComponentActivity.WidgetRow(widget: PlacedWidget, onClick: () -> Unit) {
+internal fun ComponentActivity.WidgetRow(
+    widget: PlacedWidget,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val cover by produceState<ImageBitmap?>(null, widget.cover) {
         value = widget.cover?.let { name ->
             withContext(Dispatchers.IO) {
@@ -156,12 +260,17 @@ internal fun ComponentActivity.WidgetRow(widget: PlacedWidget, onClick: () -> Un
             }
         }
     }
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val box = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
             val image = cover
             if (image != null) {
-                Image(image, null, box, contentScale = ContentScale.Crop)
+                Image(image, null, box.checkerboard(6.dp), contentScale = ContentScale.Crop)
             } else {
                 Box(box.background(MaterialTheme.colorScheme.surface))
             }
