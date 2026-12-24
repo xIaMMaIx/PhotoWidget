@@ -2,29 +2,39 @@ package com.photowidget.app.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,31 +48,41 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val MAX_RECENT_COLORS = 6
 
@@ -182,200 +202,132 @@ internal fun BorderColorEditor(
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        // บรรทัดเดียว: [สีเดิม|สีปัจจุบัน] · #HEX · [ - ] ความหนา [ + ]
         var hex by remember(color) { mutableStateOf(hexText(color)) }
         Row(
             Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                Modifier
-                    .clip(CircleShape)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-            ) {
-                Box(
+            NumberSetting("เส้นขอบ", borderDp, 0..12, Modifier.weight(1f), onChange = onBorderDpChange)
+            // [สีเดิม|สีปัจจุบัน] #HEX
+            var typing by remember { mutableStateOf(false) }
+            val focusManager = LocalFocusManager.current
+            SettingCell("สีเส้นขอบ", Modifier.weight(1f), typing) {
+                Row(
                     Modifier
-                        .size(width = 28.dp, height = 38.dp)
-                        .background(Color(originalColor))
-                        .clickable {
-                            heldHsv = toHsv(originalColor)
-                            onChange(originalColor)
+                        .padding(start = 5.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                ) {
+                    Box(
+                        Modifier
+                            .size(width = 26.dp, height = 28.dp)
+                            .background(Color(originalColor))
+                            .clickable {
+                                heldHsv = toHsv(originalColor)
+                                onChange(originalColor)
+                            }
+                            .semantics { contentDescription = "คืนสีเดิม" },
+                    )
+                    Box(Modifier.size(width = 26.dp, height = 28.dp).background(Color(color)))
+                }
+                val textColor = if (hex.length == 6) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                val textStyle = MaterialTheme.typography.titleSmall.copy(color = textColor)
+                BasicTextField(
+                    value = hex,
+                    onValueChange = { text ->
+                        hex = cleanHex(text)
+                        parseHex(hex)?.let { parsed ->
+                            heldHsv = toHsv(parsed)
+                            onChange(parsed)
                         }
-                        .semantics { contentDescription = "คืนสีเดิม" },
-                )
-                Box(
-                    Modifier
-                        .size(width = 28.dp, height = 38.dp)
-                        .background(Color(color)),
-                )
-            }
-            OutlinedTextField(
-                value = hex,
-                onValueChange = { text ->
-                    hex = cleanHex(text)
-                    parseHex(hex)?.let { parsed ->
-                        heldHsv = toHsv(parsed)
-                        onChange(parsed)
-                    }
-                },
-                label = { Text("สี") },
-                prefix = { Text("#") },
-                singleLine = true,
-                isError = hex.length != 6,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters,
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Ascii,
-                ),
-                modifier = Modifier.weight(1f),
-            )
-            // ปุ่ม - ตัวเลข + ปรับความหนาขอบ (0–12 dp)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                val canMinus = borderDp > 0
-                val canPlus = borderDp < 12
-                Box(
-                    Modifier
-                        .size(34.dp)
-                        .clickable(enabled = canMinus) { onBorderDpChange((borderDp - 1).coerceAtLeast(0)) }
-                        .semantics { contentDescription = "ลดความหนาขอบ" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "−",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (canMinus) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                    )
-                }
-                Text(
-                    "$borderDp",
-                    style = MaterialTheme.typography.titleSmall,
+                    },
+                    singleLine = true,
+                    textStyle = textStyle,
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters,
+                        autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Ascii,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                     modifier = Modifier
-                        .padding(horizontal = 2.dp)
-                        .semantics { contentDescription = "ความหนาขอบ $borderDp dp" },
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .onFocusChanged { typing = it.isFocused }
+                        .semantics { contentDescription = "รหัสสี" },
+                    decorationBox = { field ->
+                        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("#", style = textStyle)
+                            field()
+                        }
+                    },
                 )
-                Box(
-                    Modifier
-                        .size(34.dp)
-                        .clickable(enabled = canPlus) { onBorderDpChange((borderDp + 1).coerceAtMost(12)) }
-                        .semantics { contentDescription = "เพิ่มความหนาขอบ" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "+",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (canPlus) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                    )
-                }
             }
         }
 
         // ปุ่มสลับ 2 แท็บ: Preset | Custom
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(4.dp),
-        ) {
-            listOf("Preset", "Custom").forEachIndexed { idx, label ->
-                val selected = colorTab == idx
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(CircleShape)
-                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                        .clickable { colorTab = idx }
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
+        val pill by animateFloatAsState(colorTab.toFloat(), springy(), label = "colorTab")
+        PillTabs(listOf("Preset", "Custom"), colorTab, { pill }, { colorTab = it })
 
-        if (colorTab == 0) {
-            Column(
-                Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (suggested.isNotEmpty()) {
-                    SwatchSection("จากรูปนี้", suggested, color) { swatch ->
-                        heldHsv = toHsv(swatch)
-                        onChange(swatch)
-                    }
-                }
-                if (recent.isNotEmpty()) {
-                    SwatchSection("ล่าสุด", recent, color) { swatch ->
-                        heldHsv = toHsv(swatch)
-                        onChange(swatch)
-                    }
-                }
-                SwatchSection("สำเร็จรูป", PRESETS, color) { swatch ->
-                    heldHsv = toHsv(swatch)
-                    onChange(swatch)
-                }
-            }
-        } else {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HsvColorWheel(
-                    hue = hsv[0],
-                    saturation = hsv[1],
-                    value = hsv[2],
-                    onPick = { h, s -> setHsv(h, s, hsv[2]) },
-                    modifier = Modifier.size(176.dp),
-                )
-
-                val fullBright = Color(hsvColor(hsv[0], hsv[1], 1f))
-                Row(
+        // เข้าจากฝั่งเดียวกับแท็บที่เลือก
+        AnimatedContent(
+            targetState = colorTab,
+            transitionSpec = {
+                val side = if (targetState > initialState) 1 else -1
+                (slideInHorizontally(springy()) { side * it / 4 } + fadeIn(springy(.3f, 1f)))
+                    .togetherWith(slideOutHorizontally(springy()) { -side * it / 4 } + fadeOut(springy(.2f, 1f)))
+            },
+            label = "colorTab",
+        ) { tab ->
+            if (tab == 0) {
+                Column(
                     Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Text("สว่าง", style = MaterialTheme.typography.bodySmall)
-                    Slider(
-                        value = hsv[2],
-                        onValueChange = { v -> setHsv(hsv[0], hsv[1], v) },
-                        valueRange = 0f..1f,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(28.dp)
-                            .semantics { contentDescription = "ความสว่าง" },
-                        track = {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(14.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.horizontalGradient(listOf(Color.Black, fullBright)))
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                            )
-                        },
-                    )
-                    Text(
-                        "${(hsv[2] * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.width(34.dp),
-                    )
+                    if (suggested.isNotEmpty()) {
+                        SwatchSection("จากรูปนี้", suggested, color) { swatch ->
+                            heldHsv = toHsv(swatch)
+                            onChange(swatch)
+                        }
+                    }
+                    if (recent.isNotEmpty()) {
+                        SwatchSection("ล่าสุด", recent, color) { swatch ->
+                            heldHsv = toHsv(swatch)
+                            onChange(swatch)
+                        }
+                    }
+                    SwatchSection("สำเร็จรูป", PRESETS, color) { swatch ->
+                        heldHsv = toHsv(swatch)
+                        onChange(swatch)
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    ) {
+                        HsvColorWheel(
+                            hue = hsv[0],
+                            saturation = hsv[1],
+                            value = hsv[2],
+                            onPick = { h, s -> setHsv(h, s, hsv[2]) },
+                            modifier = Modifier.size(176.dp),
+                        )
+                        BrightnessBar(
+                            value = hsv[2],
+                            bright = Color(hsvColor(hsv[0], hsv[1], 1f)),
+                            onChange = { v -> setHsv(hsv[0], hsv[1], v) },
+                            modifier = Modifier.size(width = 36.dp, height = 176.dp),
+                        )
+                    }
                 }
             }
         }
@@ -385,7 +337,7 @@ internal fun BorderColorEditor(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SwatchSection(label: String, colors: List<Int>, selected: Int, onPick: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
@@ -396,17 +348,20 @@ private fun SwatchSection(label: String, colors: List<Int>, selected: Int, onPic
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             colors.forEach { swatch ->
+                val source = remember { MutableInteractionSource() }
+                val ring by animateDpAsState(if (swatch == selected) 3.dp else 1.dp, springy(), label = "ring")
                 Box(
                     Modifier
+                        .swells(source, .15f)
                         .size(32.dp)
                         .clip(CircleShape)
                         .background(Color(swatch))
                         .border(
-                            if (swatch == selected) 3.dp else 1.dp,
+                            ring.coerceAtLeast(1.dp),
                             MaterialTheme.colorScheme.primary,
                             CircleShape,
                         )
-                        .clickable { onPick(swatch) }
+                        .clickable(source, LocalIndication.current) { onPick(swatch) }
                         .semantics { contentDescription = "#${hexText(swatch)}" },
                 )
             }
@@ -464,5 +419,40 @@ private fun HsvColorWheel(
         drawCircle(Color(hsvColor(hue, saturation, value)), radius = 11.dp.toPx(), center = Offset(cx, cy))
         drawCircle(Color.White, radius = 11.dp.toPx(), center = Offset(cx, cy), style = Stroke(3.dp.toPx()))
         drawCircle(Color.Black.copy(alpha = 0.35f), radius = 12.5.dp.toPx(), center = Offset(cx, cy), style = Stroke(1.dp.toPx()))
+    }
+}
+
+/** แถบความสว่างแนวตั้ง (บน = สว่างสุด) ลากขึ้นลงจึงไม่ชนกับการปัดเปลี่ยนแท็บ */
+@Composable
+private fun BrightnessBar(value: Float, bright: Color, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val change by rememberUpdatedState(onChange)
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    Canvas(
+        modifier
+            .semantics {
+                contentDescription = "ความสว่าง"
+                progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
+                setProgress { change(it.coerceIn(0f, 1f)); true }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures { change((1f - it.y / size.height).coerceIn(0f, 1f)) }
+            }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures { pointer, _ ->
+                    pointer.consume()
+                    change((1f - pointer.position.y / size.height).coerceIn(0f, 1f))
+                }
+            },
+    ) {
+        val round = CornerRadius(size.width / 2f)
+        drawRoundRect(Brush.verticalGradient(listOf(bright, Color.Black)), cornerRadius = round)
+        drawRoundRect(outline, cornerRadius = round, style = Stroke(1.dp.toPx()))
+        // หัวจับอยู่ในแถบเสมอแม้ค่าสุดขอบ
+        val radius = size.width / 2f - 3.dp.toPx()
+        val travel = size.height - size.width
+        val center = Offset(size.width / 2f, size.width / 2f + (1f - value) * travel)
+        drawCircle(lerp(Color.Black, bright, value), radius, center)
+        drawCircle(Color.White, radius, center, style = Stroke(3.dp.toPx()))
+        drawCircle(Color.Black.copy(alpha = 0.35f), radius + 1.5.dp.toPx(), center, style = Stroke(1.dp.toPx()))
     }
 }

@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import com.photowidget.app.data.Photo
 import com.photowidget.app.data.cropRect
+import com.photowidget.app.data.exceeds
 import kotlin.math.roundToInt
 
 /** crop ตามอัตราส่วน แล้ววาดมุมโค้งและขอบลงใน bitmap เลย เพื่อให้ได้ผลเหมือนกันทุก launcher */
@@ -21,7 +22,7 @@ fun renderPhoto(
     cornerPx: Float,
     borderPx: Float,
     borderColor: Int,
-    fitWithBlur: Boolean = false,
+    fitWhole: Boolean = false,
 ): Bitmap {
     val outHeight = (outWidth / ratio).roundToInt()
     val out = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
@@ -29,41 +30,45 @@ fun renderPhoto(
     val bounds = RectF(0f, 0f, outWidth.toFloat(), outHeight.toFloat())
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-    if (fitWithBlur) {
-        val blurred = blurredCover(source, outWidth, outHeight)
+    // กรอบและมุมโค้งสมมาตร จึงกลับทั้ง canvas ตอนวาดรูปได้ แล้วคืนค่าก่อนวาดขอบ
+    canvas.save()
+    canvas.scale(
+        if (photo.flipX) -1f else 1f, if (photo.flipY) -1f else 1f,
+        bounds.centerX(), bounds.centerY(),
+    )
+    val srcWidth = source.width.toFloat()
+    val srcHeight = source.height.toFloat()
+    val crop = cropRect(srcWidth, srcHeight, ratio, photo.focusX, photo.focusY, photo.zoom)
+    val cropMatrix = Matrix().apply {
+        setRectToRect(
+            RectF(crop.left, crop.top, crop.left + crop.width, crop.top + crop.height),
+            bounds,
+            Matrix.ScaleToFit.FILL,
+        )
+    }
+    // พอดีกรอบ หรือย่อจนรูปไม่เต็มกรอบ: ส่วนที่เหลือเป็นพื้นหลังเบลอหรือใสตามที่เลือก
+    if (fitWhole || crop.exceeds(srcWidth, srcHeight)) {
+        val blurred = if (photo.usesBlur(fitWhole)) blurredCover(source, outWidth, outHeight) else null
         try {
             val clip = Path().apply { addRoundRect(bounds, cornerPx, cornerPx, Path.Direction.CW) }
             canvas.save()
             canvas.clipPath(clip)
-            canvas.drawBitmap(blurred, null, bounds, paint)
-            val fitMatrix = Matrix().apply {
-                setRectToRect(
-                    RectF(0f, 0f, source.width.toFloat(), source.height.toFloat()),
-                    bounds,
-                    Matrix.ScaleToFit.CENTER,
-                )
+            if (blurred != null) canvas.drawBitmap(blurred, null, bounds, paint)
+            val matrix = if (!fitWhole) cropMatrix else Matrix().apply {
+                setRectToRect(RectF(0f, 0f, srcWidth, srcHeight), bounds, Matrix.ScaleToFit.CENTER)
             }
-            canvas.drawBitmap(source, fitMatrix, paint)
+            canvas.drawBitmap(source, matrix, paint)
             canvas.restore()
         } finally {
-            blurred.recycle()
+            blurred?.recycle()
         }
     } else {
-        val crop = cropRect(
-            source.width.toFloat(), source.height.toFloat(), ratio,
-            photo.focusX, photo.focusY, photo.zoom,
-        )
         val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        shader.setLocalMatrix(Matrix().apply {
-            setRectToRect(
-                RectF(crop.left, crop.top, crop.left + crop.width, crop.top + crop.height),
-                bounds,
-                Matrix.ScaleToFit.FILL,
-            )
-        })
+        shader.setLocalMatrix(cropMatrix)
         paint.shader = shader
         canvas.drawRoundRect(bounds, cornerPx, cornerPx, paint)
     }
+    canvas.restore()
 
     if (borderPx > 0f) {
         paint.shader = null

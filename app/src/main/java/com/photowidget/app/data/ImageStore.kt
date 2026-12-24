@@ -133,7 +133,7 @@ internal fun cropTargetLongEdge(
     val srcW = srcWidth.toFloat()
     val srcH = srcHeight.toFloat()
     val outHeight = outWidth / ratio
-    val z = zoom.coerceIn(1f, MAX_ZOOM)
+    val z = zoom.coerceIn(minZoom(srcW, srcH, ratio), MAX_ZOOM)
     val wide = srcW / srcH > ratio
     val scale = (if (wide) outHeight / srcH else outWidth / srcW) * z
     return ceil(maxOf(srcW, srcH) * scale).toInt().coerceAtLeast(1)

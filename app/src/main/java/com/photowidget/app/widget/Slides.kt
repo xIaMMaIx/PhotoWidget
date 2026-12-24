@@ -53,9 +53,9 @@ fun photoSlides(
     val padPx = (padDp * density).roundToInt()
 
     val images = ImageStore(context)
-    val fitWithBlur = config.aspect == Aspect.FIT
+    val fitWhole = config.aspect == Aspect.FIT
     fun buildSlide(photo: Photo): RemoteViews? {
-        val source = if (fitWithBlur) {
+        val source = if (fitWhole) {
             val outHeight = (outWidth / target).roundToInt()
             images.load(photo.file, maxOf(outWidth, outHeight))
         } else {
@@ -64,7 +64,7 @@ fun photoSlides(
         val rendered = try {
             renderPhoto(
                 source, photo, target, outWidth, cornerPx, borderPx, config.borderColor,
-                fitWithBlur = fitWithBlur,
+                fitWhole = fitWhole,
             )
         } finally {
             source.recycle()

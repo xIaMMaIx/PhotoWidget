@@ -11,8 +11,8 @@ android {
         applicationId = "com.photowidget.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.10"
+        versionCode = 18
+        versionName = "1.11"
     }
 
     buildTypes {
@@ -47,5 +47,7 @@ dependencies {
     implementation("androidx.palette:palette:1.0.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.robolectric:robolectric:4.16.1")
 }

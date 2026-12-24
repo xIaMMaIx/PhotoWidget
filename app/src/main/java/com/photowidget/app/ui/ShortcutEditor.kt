@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -90,14 +89,10 @@ fun ShortcutEditor(action: Shortcut?, onChange: (Shortcut) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         ActionType.entries.forEach { type ->
-            FilterChip(
-                selected = action?.type == type,
-                onClick = {
-                    if (action?.type != type) onChange(Shortcut(type))
-                    if (type == ActionType.APP) picking = true
-                },
-                label = { Text(type.label) },
-            )
+            SpringChip(action?.type == type, type.label) {
+                if (action?.type != type) onChange(Shortcut(type))
+                if (type == ActionType.APP) picking = true
+            }
         }
     }
 

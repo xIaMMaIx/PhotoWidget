@@ -35,7 +35,19 @@ data class Photo(
     val focusX: Float = 0.5f,
     val focusY: Float = 0.5f,
     val zoom: Float = 1f,
-)
+    /** กลับซ้าย-ขวา / บน-ล่าง ตอนวาด โดย focusX, focusY ยังเป็นพิกัดของรูปต้นฉบับ */
+    val flipX: Boolean = false,
+    val flipY: Boolean = false,
+    /** พื้นหลังเมื่อรูปไม่เต็มกรอบ: true = เบลอ, false = ใส, null = ยังไม่ได้เลือก (ดู [usesBlur]) */
+    val blurBackground: Boolean? = null,
+) {
+    /**
+     * ถ้ายังไม่ได้เลือก: รูปโปร่งใส (ImageStore เก็บเป็น .png เฉพาะรูปที่โปร่งใสจริง) ที่ย่อลงใช้พื้นหลังใส
+     * นอกนั้นเบลอ ส่วนโหมดพอดีกรอบเบลอเสมอเพื่อให้วิดเจ็ตเดิมไม่เปลี่ยนหน้าตา
+     */
+    fun usesBlur(fitWhole: Boolean): Boolean =
+        blurBackground ?: (fitWhole || !file.endsWith(".png", ignoreCase = true))
+}
 
 data class WidgetConfig(
     val photos: List<Photo> = emptyList(),
@@ -79,6 +91,9 @@ data class WidgetConfig(
                 .put("focusX", it.focusX.toDouble())
                 .put("focusY", it.focusY.toDouble())
                 .put("zoom", it.zoom.toDouble())
+                .put("flipX", it.flipX)
+                .put("flipY", it.flipY)
+                .put("blurBackground", it.blurBackground)
         }))
         .toString()
 
@@ -97,6 +112,9 @@ data class WidgetConfig(
                         p.getDouble("focusX").toFloat(),
                         p.getDouble("focusY").toFloat(),
                         p.getDouble("zoom").toFloat(),
+                        p.optBoolean("flipX", false),
+                        p.optBoolean("flipY", false),
+                        if (p.has("blurBackground")) p.getBoolean("blurBackground") else null,
                     )
                 },
                 intervalSec = json.getInt("intervalSec"),

@@ -76,6 +76,64 @@ class WidgetTest {
         }
     }
 
+    /** ย่อต่ำกว่า 1 เท่าได้จนเห็นทั้งใบและเล็กกว่ากรอบ โดยรูปไม่หลุดกรอบและไม่มีช่องโปร่งใส */
+    @Test
+    fun photoCanShrinkBelowFrame() {
+        for (ratio in listOf(2f / 3f, 1f, 3f / 2f)) {
+            for ((w, h) in listOf(1600f to 900f, 900f to 1600f, 1000f to 1000f, 1600f to 200f)) {
+                for (focus in listOf(-1f, 0f, 0.5f, 1f, 2f)) {
+                    val c = cropRect(w, h, ratio, focus, focus, 0.001f)
+                    assertEquals(ratio, c.width / c.height, 0.001f)
+                    assertTrue(c.width >= w * 2 - 0.5f && c.height >= h * 2 - 0.5f)
+                    assertTrue(c.left <= 0.01f && c.top <= 0.01f)
+                    assertTrue(c.left + c.width >= w - 0.01f && c.top + c.height >= h - 0.01f)
+                }
+            }
+        }
+
+        // รูป 2:1 ในกรอบจัตุรัส ซูม 0.5 = เห็นทั้งใบ: ขอบซ้าย-ขวาเดิมต้องอยู่ครบ
+        val source = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+        source.eraseColor(Color.RED)
+        for (y in 0 until 200) for (x in 0 until 40) {
+            source.setPixel(x, y, Color.BLUE)
+            source.setPixel(399 - x, y, Color.GREEN)
+        }
+        val whole = renderPhoto(source, Photo("x", zoom = 0.5f), 1f, 200, 0f, 0f, Color.WHITE)
+        assertEquals(Color.BLUE, whole.getPixel(5, 100))
+        assertEquals(Color.GREEN, whole.getPixel(194, 100))
+        assertEquals(255, Color.alpha(whole.getPixel(100, 10)))
+
+        // ย่อสุด (0.25) รูปกว้างครึ่งกรอบ และเลื่อนไปชิดขอบซ้ายได้
+        val small = renderPhoto(source, Photo("x", zoom = 0.25f), 1f, 200, 0f, 0f, Color.WHITE)
+        assertEquals(Color.BLUE, small.getPixel(55, 100))
+        assertEquals(Color.GREEN, small.getPixel(144, 100))
+        assertEquals(255, Color.alpha(small.getPixel(5, 5)))
+        val moved = renderPhoto(source, Photo("x", focusX = 2f, zoom = 0.25f), 1f, 200, 0f, 0f, Color.WHITE)
+        assertEquals(Color.BLUE, moved.getPixel(5, 100))
+        assertEquals(Color.GREEN, moved.getPixel(94, 100))
+    }
+
+    /** รูปที่ไม่เต็มกรอบเลือกพื้นหลังใสหรือเบลอได้ และ PNG ที่ย่อลงเริ่มต้นเป็นใส */
+    @Test
+    fun gapBackgroundCanBeClearOrBlurred() {
+        val source = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+        source.eraseColor(Color.RED)
+        fun gapAlpha(photo: Photo, fit: Boolean): Int {
+            val out = renderPhoto(source, photo, 1f, 200, 0f, 0f, Color.WHITE, fitWhole = fit)
+            assertEquals(Color.RED, out.getPixel(100, 100))
+            return Color.alpha(out.getPixel(100, 10))
+        }
+        val png = Photo("a.png", zoom = 0.5f)
+        val jpg = Photo("a.jpg", zoom = 0.5f)
+        assertEquals(0, gapAlpha(png, false))
+        assertEquals(255, gapAlpha(jpg, false))
+        assertEquals(255, gapAlpha(png, true))
+        for (photo in listOf(png, jpg)) for (fit in listOf(false, true)) {
+            assertEquals(0, gapAlpha(photo.copy(blurBackground = false), fit))
+            assertEquals(255, gapAlpha(photo.copy(blurBackground = true), fit))
+        }
+    }
+
     @Test
     fun rendererMakesRoundedBitmapWithBorder() {
         val source = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
@@ -86,6 +144,33 @@ class WidgetTest {
         assertEquals(0, Color.alpha(out.getPixel(0, 0)))
         assertEquals(Color.BLUE, out.getPixel(100, 3))
         assertEquals(Color.RED, out.getPixel(100, 150))
+    }
+
+    /** กลับภาพต้องได้ภาพสะท้อนของส่วนที่ crop ไว้เดิม ทั้งโหมด crop และโหมดพอดีกรอบ */
+    @Test
+    fun flippedPhotoIsMirrorOfSameCrop() {
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW)
+        val source = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+        for (x in 0 until 400) for (y in 0 until 200) {
+            source.setPixel(x, y, colors[x / 100] and if (y < 100) -1 else 0xFF7F7F7F.toInt())
+        }
+        for (fit in listOf(false, true)) {
+            fun render(photo: Photo) = renderPhoto(source, photo, 1f, 200, 0f, 0f, Color.WHITE, fitWhole = fit)
+            val base = Photo("x", focusX = 0.3f, focusY = 0.4f, zoom = 1.25f)
+            val plain = render(base)
+            val h = render(base.copy(flipX = true))
+            val v = render(base.copy(flipY = true))
+            val both = render(base.copy(flipX = true, flipY = true))
+            // จุดห่างรอยต่อสี และอยู่ในรูปทั้งสองโหมด
+            for (x in listOf(20, 75, 125, 180)) for (y in listOf(70, 130)) {
+                val expected = plain.getPixel(x, y)
+                assertEquals(expected, h.getPixel(199 - x, y))
+                assertEquals(expected, v.getPixel(x, 199 - y))
+                assertEquals(expected, both.getPixel(199 - x, 199 - y))
+            }
+            assertTrue(plain.getPixel(20, 70) != h.getPixel(20, 70))
+            assertTrue(plain.getPixel(20, 70) != v.getPixel(20, 70))
+        }
     }
 
     /** โหมดพอดีกรอบ (FIT) ต้องแสดงรูปเต็มใบไว้กลางกรอบและเติมพื้นหลังเบลอเต็มกรอบ (ไม่ใช้ RenderScript) */
@@ -100,7 +185,7 @@ class WidgetTest {
                 wide.setPixel(399 - x, y, Color.BLUE)
             }
         }
-        val out = renderPhoto(wide, Photo("x"), 1f, 200, 0f, 0f, Color.WHITE, fitWithBlur = true)
+        val out = renderPhoto(wide, Photo("x"), 1f, 200, 0f, 0f, Color.WHITE, fitWhole = true)
         assertEquals(200, out.width)
         assertEquals(200, out.height)
         // ขอบซ้ายและขวาของรูปเต็มใบยังอยู่ (ไม่โดน crop ทิ้ง)
@@ -167,7 +252,9 @@ class WidgetTest {
         val config = WidgetConfig(
             photos = listOf(
                 Photo("a.jpg", 0.25f, 0.75f, 2f),
-                Photo("b.jpg"),
+                Photo("b.jpg", flipX = true),
+                Photo("c.jpg", flipY = true, blurBackground = true),
+                Photo("d.png", blurBackground = false),
             ),
             intervalSec = 60, cornerDp = 8, borderDp = 4,
             borderColor = Color.BLACK, paddingDp = 12,
@@ -373,6 +460,7 @@ class WidgetTest {
             {"file":"a","focusX":0.5,"focusY":0.5,"zoom":1},
             {"file":"b","focusX":0.5,"focusY":0.5,"zoom":1,"action":{"type":"LINK","value":"x.com","label":""}}]}"""
         val config = WidgetConfig.fromJson(old)
+        assertTrue(config.photos.none { it.flipX || it.flipY })
         assertEquals(TapAction.SHORTCUT, config.tapAction)
         assertEquals(Shortcut(ActionType.LINK, "x.com"), config.shortcut)
         assertEquals(config, WidgetConfig.fromJson(config.toJson()))
